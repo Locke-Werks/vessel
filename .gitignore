@@ -69,3 +69,6 @@ logs/
 # Private working notes — Phase 0 spike, scratch docs
 docs/spike/
 docs/private/
+
+# Phase 0 spike code — throwaway harnesses, not part of the deliverable
+spike/
