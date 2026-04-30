@@ -1,0 +1,3 @@
+[submodule "host/third_party/apollo_upstream"]
+	path = host/third_party/apollo_upstream
+	url = https://github.com/ClassicOldSong/Apollo.git

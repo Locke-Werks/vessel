@@ -1,0 +1,154 @@
+# Architecture
+
+High-level component map and the fork-vs-vendor split. Updated as component boundaries change. Lives at the same layer as `BUILD_PLAN.md` (intent) and `docs/PROTOCOL.md` (wire format) — this doc describes **how the code is organized**.
+
+---
+
+## Component map
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  Windows host                                                   │
+│                                                                 │
+│  ┌──────────────┐    ┌──────────────┐    ┌──────────────────┐  │
+│  │ Larynx       │───▶│ Control      │───▶│ ENet over UDP    │  │
+│  │ (WASAPI      │    │ protocol     │    │ (encrypted)      │  │
+│  │  monitor)    │    │ (stream.cpp) │    │                  │  │
+│  └──────────────┘    └──────────────┘    └────────┬─────────┘  │
+│                                                    │            │
+│  ┌──────────────┐    ┌──────────────┐              │            │
+│  │ Diaphragm    │◀───│ audio.cpp    │              │            │
+│  │ (virtual mic │    │ (capture +   │              │            │
+│  │  driver)     │    │  injection)  │              │            │
+│  └──────────────┘    └──────────────┘              │            │
+│                                                    ▼            │
+│  ┌──────────────┐    ┌──────────────┐    ┌──────────────────┐  │
+│  │ SudoVDA      │───▶│ video.cpp +  │───▶│ Video stream     │  │
+│  │ (virtual     │    │ encoder      │    │ (RTP)            │  │
+│  │  display)    │    │ (NVENC/QSV/  │    │                  │  │
+│  └──────────────┘    │  AMF/SW)     │    └──────────────────┘  │
+│                      └──────────────┘                           │
+└─────────────────────────────────────────────────────────────────┘
+                                   │
+                                   ▼
+┌─────────────────────────────────────────────────────────────────┐
+│  Client (iPad / Mac / Linux / Windows)                          │
+│                                                                 │
+│  ┌──────────────────────┐    ┌──────────────────────┐          │
+│  │ Vocal Cord           │◀──▶│ moonlight-common-c   │          │
+│  │ (audio session       │    │ (control + media     │          │
+│  │  orchestrator —      │    │  protocol)           │          │
+│  │  iOS only)           │    │                      │          │
+│  └──────────────────────┘    └──────────────────────┘          │
+│                                                                 │
+│  ┌──────────────────────┐    ┌──────────────────────┐          │
+│  │ Quill                │    │ Spectrum             │          │
+│  │ (Pencil → Wintab/    │    │ (ICC profile         │          │
+│  │  Windows Ink — iOS)  │    │  transmission)       │          │
+│  └──────────────────────┘    └──────────────────────┘          │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+The internal naming (Larynx, Diaphragm, Vocal Cord, Quill, Spectrum) lives in the codebase and architecture docs only. User-facing surfaces use plain language ("microphone passthrough," "stylus support," "color management").
+
+---
+
+## Fork-vs-vendor split
+
+Vessel inherits a working streaming stack from Apollo (which inherits from Sunshine). To track upstream cleanly without losing the freedom to diverge, Vessel uses a **two-tier model**:
+
+### Tier 1 — Vendored as submodule, untouched
+
+These exist in the tree as git submodules. Pinned commits, periodically bumped, **never modified in-place**:
+
+| Path | Origin | Purpose |
+|------|--------|---------|
+| `host/third_party/apollo_upstream/` | `ClassicOldSong/Apollo` | Reference snapshot of the upstream we forked. Used to diff future upstream changes against our `host/src/`. |
+| `drivers/sudovda/` *(future)* | `VirtualDrivers/Virtual-Display-Driver` (or Apollo's bundled SudoVDA) | Virtual display driver. Consumed unmodified. |
+| `host/third_party/apollo_upstream/third-party/moonlight-common-c/` *(initially)* | `ClassicOldSong/moonlight-common-c` (transitively, via Apollo) | Cross-platform protocol library used by the host's encoder framing. May be promoted to a Vessel-owned fork at `shared/moonlight-common-c/` once Phase 2 protocol changes land — see BUILD_PLAN.md §16 #5. |
+
+### Tier 2 — Forked into our tree, owned
+
+Source files copied out of Apollo into our paths once Phase 1.2 stage 2 lands. Subsequent changes are ours; we do not push back to upstream submodule, we do not pull from it automatically. To pick up an upstream improvement, **diff `host/third_party/apollo_upstream/<path>` against `host/src/<path>` and merge by hand**.
+
+| Vessel path | Origin in Apollo | Reason it's forked |
+|-------------|------------------|--------------------|
+| `host/src/` | `apollo_upstream/src/` | Every productivity change touches this. Strip gaming code (Phase 1.3), add Larynx (Phase 2), add demand bridge protocol (Phase 2.3). |
+| `host/cmake/` | `apollo_upstream/cmake/` | Build-config divergence (Specter Point branding metadata, Vessel signing certificate references, our installer chrome). |
+| `host/CMakeLists.txt` | `apollo_upstream/CMakeLists.txt` | Top-level orchestration; project name / FQDN / publisher metadata change. |
+| `host/src_assets/` | `apollo_upstream/src_assets/` | Embedded icons and brand assets — replaced with Specter Point. |
+| `host/packaging/` | `apollo_upstream/packaging/` | NSIS installer chrome restyled to Specter Point (Phase 1.6). |
+| `host/src/webui/` *(future)* | `apollo_upstream/src_assets/common/assets/web/` (or wherever Apollo's Vue lives) | Restyled to Specter Point portal register (Phase 1.4). |
+
+### What stays vendored vs gets forked — the rule
+
+- **If we modify it, fork it.** That includes all gaming-strip changes (Phase 1.3), all Specter Point UI work (Phase 1.4), all demand-bridge code (Phase 2.3), all encryption hardening (Phase 2.4).
+- **If we depend on it but don't modify it, vendor it.** Apollo's `third-party/` submodules (boost wrappers, Simple-Web-Server, FEC libraries, codec headers) stay vendored; the build pulls them via the `apollo_upstream/` submodule path.
+- **If we replace it entirely, write our own.** Diaphragm (new WDM driver, Phase 2.1) and Larynx (new WASAPI session monitor, Phase 2.3) are not forks of anything; they're net-new code under `drivers/diaphragm/` and `host/src/audio/demand_monitor.cpp`.
+
+### Re-vendoring discipline
+
+When we want to pick up upstream improvements:
+
+1. `cd host/third_party/apollo_upstream && git fetch && git checkout <new-sha>`
+2. Diff the relevant subtree: `git diff <old-sha>:src/audio.cpp <new-sha>:src/audio.cpp`
+3. Manually merge interesting changes into `host/src/audio.cpp`
+4. Run our test suite + manual smoke
+5. Commit as `chore(host): rebase apollo_upstream to <new-sha>` with the merged-changes summary in the body
+6. Update the submodule pointer at the project level
+
+The discipline is identical for `docs/design/` (Specter Point) and any future `shared/moonlight-common-c/` fork. **No automated upstream pulls.** Every absorption is a deliberate decision.
+
+---
+
+## What lives where (current state)
+
+```
+vessel/
+├── BUILD_PLAN.md                   ← intent + phase plan
+├── README.md                       ← public-facing intro (lighter register)
+├── LICENSE                         ← GPLv3
+├── .gitignore, .gitattributes      ← repo hygiene
+│
+├── docs/
+│   ├── CONVENTIONS.md              ← engineering style + commit rules
+│   ├── ARCHITECTURE.md             ← this file
+│   ├── design/                     ← Specter Point design system (vendored)
+│   ├── private/                    ← (gitignored) outreach drafts, working notes
+│   └── spike/                      ← (gitignored) Phase 0 writeups
+│
+├── host/
+│   └── third_party/
+│       └── apollo_upstream/        ← submodule, pinned to dd99a82 (Phase 0 walk SHA)
+│
+├── scripts/
+│   └── add-license.sh              ← GPLv3 header tool with --check mode
+│
+└── spike/                          ← (gitignored) Phase 0 throwaway code
+    ├── mic_watcher/                ← WASAPI session monitor harness
+    ├── apollo_upstream/            ← shallow Apollo clone for the protocol walk
+    └── moonlight-qt/               ← shallow Moonlight-qt clone for the protocol walk
+```
+
+`host/src/`, `host/cmake/`, `host/CMakeLists.txt`, `clients/`, `drivers/`, `shared/`, `installer/`, `ci/` are **not yet populated** — they land in subsequent Phase 1.x and Phase 2.x steps as the fork crystallizes.
+
+---
+
+## Build dependency layer
+
+Apollo's documented Windows build path is **MSYS2 UCRT64 + MinGW-W64 + ninja**. Apollo's `cmake/dependencies/windows.cmake` hardcodes MinGW static-library naming (`libMinHook.a`), so MSVC + vcpkg requires a CMake patch to coexist — diverging from upstream day one is the wrong move for Phase 1.
+
+Phase 1.2 stage 2 installs MSYS2 + the package set listed in `host/third_party/apollo_upstream/docs/building.md`, then verifies the upstream submodule itself builds clean before any forking begins. That clean baseline becomes the reference for "did our fork break the build?" in Phase 1.3 onward.
+
+---
+
+## Future revisions
+
+This doc is updated whenever component boundaries change. Notable events that trigger a revision:
+
+- Phase 1.2 stage 2 closes (move build details into a "Build" section)
+- Phase 1.3 closes (component map updates as gaming features come out)
+- Phase 2.1 lands Diaphragm (new component)
+- Phase 2.3 lands Larynx (new component, demand bridge active)
+- Phase 3 lands the iOS client (Vocal Cord, Quill, Spectrum become real)
+- Any time a new submodule joins the tier-1 vendored set
