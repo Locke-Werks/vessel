@@ -226,9 +226,9 @@ If go, proceed to Phase 1. If no-go, this build plan gets revised before any pub
 
 ### Tasks
 
-#### 1.1 Initialize the public repo
+#### 1.1 Initialize the repo
 
-- Create `Locke-Werks/vessel` on GitHub. Public from day one.
+- Create `Locke-Werks/vessel` on GitHub. **Private through Phase 1/2/3.** Flips public at first external binary distribution — App Store submission for iOS, first external installer drop for Windows. Solo developer and solo TestFlight tester until that point.
 - Push initial commit: this build plan, the LICENSE, the README scaffold (in marketing register), the design handoff vendored under `docs/design/`.
 - Branch model: `main` is always-releasable; feature work happens on `feat/<short-name>` branches; integration via PR with squash merge.
 
@@ -514,11 +514,11 @@ The sleeper killer feature.
 ### Phase 3 exit criteria
 
 - TestFlight build with full feature set
-- AirPods auto-flip works reliably across iOS 17/18/19 and AirPods Gen 2/3/Pro/Max
+- AirPods auto-flip works reliably across the iOS versions and AirPods generations the developer owns and tests
 - Sub-100ms latency on the demand bridge end-to-end
 - Trackpad, hardware keyboard, Apple Pencil all functional
-- 50+ external TestFlight users running it daily for 30 days without P0 issues
-- Submitted to App Store, in review
+- 30 days of daily personal use across the owned iPad / AirPods test matrix without P0 issues. **Solo testing — no external TestFlight beta.**
+- Submitted to App Store. The act of submission flips the repo public; the outreach to ClassicOldSong precedes the submission by hours, not weeks.
 
 ---
 
@@ -693,9 +693,9 @@ Hard rules, drawn from the Specter Point design language and adapted for Vessel:
 | R3 | App Store rejection on background audio entitlement | Medium | High | Document the technical justification cleanly. Voidlink and Moonlight cleared review with similar entitlements; precedent exists. Budget two rejection cycles in the timeline. |
 | R4 | AirPods HFP switchover doesn't actually work the way the docs say | Low | High | Validate on real hardware in Phase 0.8 follow-up before committing to Phase 3 design |
 | R5 | iOS base unavailable / unbuildable | Low | Medium | Phase 0.8 resolved: pivoted to `moonlight-stream/moonlight-ios`. Closed. |
-| R6 | Bus factor — solo developer, baby on the way, day job | High | Medium | Open-source from day one. Document obsessively. Don't gate releases on a single person. |
-| R7 | ClassicOldSong reaction to the fork | Low | Low | Honest outreach before the public fork. Offer to upstream the encryption work to Apollo if he wants it. |
-| R8 | iOS audio session quirks across iPad models / iOS versions | Medium | Medium | Multi-device test matrix in Phase 3. TestFlight beta with diverse user hardware. |
+| R6 | Bus factor — solo developer, baby on the way, day job | High | High | Document obsessively. Local backups + offline doc rigor through closed dev. Public-mirror coverage begins at launch, not before — closed-source phase concentrates the bus-factor risk. |
+| R7 | ClassicOldSong reaction to the fork | Low | Low | Outreach is the last act before flipping public, polished product in hand. Offer to upstream the AEAD encryption work to Apollo if he wants it. Lands as "here's what I built" rather than "here's what I'm planning." |
+| R8 | iOS audio session quirks across iPad models / iOS versions | Medium | Medium | Multi-device test matrix in Phase 3 limited to hardware the developer owns. Coverage gaps surface post-launch through public bug reports — accept narrower pre-launch surface as a tradeoff of solo testing. |
 | R9 | Diaphragm driver causes audio glitches on user systems | Medium | High | Driver Verifier on every PR. Manual smoke on three Windows versions. Slow rollout — Diaphragm v0.1 ships before integration into Vessel main release. |
 | R10 | Specter Point design tokens evolve in ways that break Vessel UI | Low | Low | Vendored copy with explicit re-vendoring discipline. Vessel UI pinned to a known-good token version. |
 
@@ -752,7 +752,7 @@ These are nights-and-weekends estimates with realistic life-event padding. Don't
 These need answers — or explicit "we'll figure it out in Phase 0" — before kicking the spike.
 
 1. NSIS or WiX for the Windows installer? Apollo uses NSIS. Recommend matching unless there's a reason not to.
-2. Outreach to ClassicOldSong before or after public fork? Recommend before, with an honest "here's what I'm doing" message and an offer to upstream the encryption work.
+2. Outreach to ClassicOldSong before or after public fork? **Recommend last, immediately before flipping the repo public.** Solo dev through Phase 1/2/3 with the polished product as the artifact when the message goes out. The pre-emptive "here's what I'm planning" framing is replaced by "here's what I built." Working draft at `docs/private/outreach_classicoldsong.md` (currently written for the original pre-product framing — rewrite when Phase 3 nears).
 3. Diaphragm as a separately-released project (own GitHub repo, own release cadence) vs Vessel monorepo only? Recommend separate release artifacts, monorepo source. Best of both.
 4. License header script — generate a `scripts/add-license.sh` that prepends the header to every new C++/H/M/MM/Swift file? Easy to forget; worth automating.
 5. `moonlight-common-c` fork strategy — ClassicOldSong maintains his own fork. Phase 2 protocol changes (`MIC_DEMAND_*`, AEAD framing) need to land in this lib for cross-platform clients. Maintain a Vessel fork at `shared/moonlight-common-c/`, or vendor ClassicOldSong's, or vendor canonical upstream? Recommend our own fork — protocol divergence is the whole point of Vessel and we own that surface.
