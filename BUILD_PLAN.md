@@ -413,13 +413,13 @@ The thing ClassicOldSong wouldn't merge: do it right.
 
 **Goal:** the Vessel experience that makes it feel like a different product.
 
-### 3.1 Fork Artemis
+### 3.1 Fork Moonlight-iOS
 
-- Decision committed: Artemis as the base, with the Phase 0 evaluation as the safety check
-- Create `clients/ios/` from the Artemis source tree
+- Decision: `moonlight-stream/moonlight-ios` as the base. ClassicOldSong has no iOS fork; "Artemis-iOS" on the App Store is a separate closed-source paid app from a third party. Confirmed in Phase 0.8 (`docs/spike/artemis_protocol_map.md`).
+- Create `clients/ios/` from `moonlight-stream/moonlight-ios`
 - Bring up Xcode project, signing under Locke Werks Apple Developer account
 - TestFlight pipeline wired in CI
-- First TestFlight build: rebranded Artemis (Vessel name, Specter Point splash, no functional changes) — proves the build/sign/deliver pipeline works
+- First TestFlight build: rebranded Moonlight-iOS (Vessel name, Specter Point splash, no functional changes) — proves the build/sign/deliver pipeline works
 
 ### 3.2 Strip gaming UX
 
@@ -692,7 +692,7 @@ Hard rules, drawn from the Specter Point design language and adapted for Vessel:
 | R2 | WDK signing through Azure Trusted Signing requires manual portal steps per build | Medium | High | Validate signing pipeline early in Phase 2. Have cross-signing fallback path identified. |
 | R3 | App Store rejection on background audio entitlement | Medium | High | Document the technical justification cleanly. Voidlink and Moonlight cleared review with similar entitlements; precedent exists. Budget two rejection cycles in the timeline. |
 | R4 | AirPods HFP switchover doesn't actually work the way the docs say | Low | High | Validate on real hardware in Phase 0.8 follow-up before committing to Phase 3 design |
-| R5 | Artemis abandoned or unbuildable | Medium | Medium | Phase 0.8 evaluates. Fallback to Moonlight-iOS documented. |
+| R5 | iOS base unavailable / unbuildable | Low | Medium | Phase 0.8 resolved: pivoted to `moonlight-stream/moonlight-ios`. Closed. |
 | R6 | Bus factor — solo developer, baby on the way, day job | High | Medium | Open-source from day one. Document obsessively. Don't gate releases on a single person. |
 | R7 | ClassicOldSong reaction to the fork | Low | Low | Honest outreach before the public fork. Offer to upstream the encryption work to Apollo if he wants it. |
 | R8 | iOS audio session quirks across iPad models / iOS versions | Medium | Medium | Multi-device test matrix in Phase 3. TestFlight beta with diverse user hardware. |
@@ -755,6 +755,7 @@ These need answers — or explicit "we'll figure it out in Phase 0" — before k
 2. Outreach to ClassicOldSong before or after public fork? Recommend before, with an honest "here's what I'm doing" message and an offer to upstream the encryption work.
 3. Diaphragm as a separately-released project (own GitHub repo, own release cadence) vs Vessel monorepo only? Recommend separate release artifacts, monorepo source. Best of both.
 4. License header script — generate a `scripts/add-license.sh` that prepends the header to every new C++/H/M/MM/Swift file? Easy to forget; worth automating.
+5. `moonlight-common-c` fork strategy — ClassicOldSong maintains his own fork. Phase 2 protocol changes (`MIC_DEMAND_*`, AEAD framing) need to land in this lib for cross-platform clients. Maintain a Vessel fork at `shared/moonlight-common-c/`, or vendor ClassicOldSong's, or vendor canonical upstream? Recommend our own fork — protocol divergence is the whole point of Vessel and we own that surface.
 
 ---
 
