@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../tokens/colors_and_type.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;font-family:var(--font-body);padding:20px;display:flex;flex-direction:column;gap:14px}
+  label{font-family:"Chakra Petch",sans-serif;font-size:12px;font-weight:500;letter-spacing:.025em;color:#D5D5D5;display:block;margin-bottom:6px}
+  input,textarea{width:100%;background:#141414;border:1px solid #1F1F1F;color:#fff;padding:10px 14px;border-radius:2px;font-family:"Outfit",sans-serif;font-size:13px;outline:none;transition:border .2s}
+  input::placeholder,textarea::placeholder{color:#4A4A4A}
+  input:focus,textarea:focus{border-color:#FF0000}
+  .focused{border-color:#FF0000!important}
+  .err{border-color:#FF0000!important}
+  .err-msg{color:#FF0000;font-size:11px;margin-top:4px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+</style></head>
+<body>
+  <div class="row">
+    <div><label>Email</label><input type="email" placeholder="your@email.com" value="field@specterpoint.com" class="focused"></div>
+    <div><label>Password</label><input type="password" placeholder="Your password"></div>
+  </div>
+  <div><label>Organization</label><input placeholder="Acme Medical Group" class="err"><div class="err-msg">This field is required.</div></div>
+</body></html>

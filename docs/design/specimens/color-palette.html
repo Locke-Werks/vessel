@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../tokens/colors_and_type.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;color:var(--fg-2);font-family:var(--font-body);padding:20px}
+  .row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  .sw{border-radius:2px;padding:10px;height:120px;display:flex;flex-direction:column;justify-content:space-between;border:1px solid var(--sp-border)}
+  .sw .name{font-family:var(--font-heading);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase}
+  .sw .hex{font-family:var(--font-mono);font-size:10px;opacity:.7;letter-spacing:.05em}
+  .sw .tok{font-family:var(--font-mono);font-size:9px;opacity:.5;letter-spacing:.05em;text-transform:none}
+</style></head>
+<body>
+  <div class="row">
+    <div class="sw" style="background:#000;color:#fff"><div><div class="name">Black</div><div class="tok">--sp-black</div></div><div class="hex">#000000</div></div>
+    <div class="sw" style="background:#0A0A0A;color:#fff"><div><div class="name">Surface</div><div class="tok">--sp-surface</div></div><div class="hex">#0A0A0A</div></div>
+    <div class="sw" style="background:#141414;color:#fff"><div><div class="name">Elevated</div><div class="tok">--sp-elevated</div></div><div class="hex">#141414</div></div>
+    <div class="sw" style="background:#1F1F1F;color:#fff"><div><div class="name">Border</div><div class="tok">--sp-border</div></div><div class="hex">#1F1F1F</div></div>
+    <div class="sw" style="background:#FF0000;color:#fff;border-color:#FF0000"><div><div class="name">Red</div><div class="tok">--sp-red</div></div><div class="hex">#FF0000</div></div>
+  </div>
+</body></html>

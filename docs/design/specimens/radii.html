@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../tokens/colors_and_type.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;font-family:var(--font-body);padding:30px;display:flex;justify-content:space-around;align-items:center;gap:24px}
+  .cell{text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+  .sq{width:78px;height:78px;background:#0A0A0A;border:1px solid rgba(255,0,0,.3)}
+  .circle{border-radius:9999px}
+  .sq2{border-radius:2px}
+  .name{font-family:"Chakra Petch",sans-serif;font-size:10px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:#fff}
+  .tok{font-family:var(--font-mono);font-size:9px;color:#4A4A4A}
+  .note{font-size:10px;color:#8A8A8A;max-width:130px;line-height:1.35}
+</style></head>
+<body>
+  <div class="cell"><div class="sq"></div><div class="name">None</div><div class="tok">0px</div><div class="note">Not used anywhere</div></div>
+  <div class="cell"><div class="sq sq2"></div><div class="name">Sm</div><div class="tok">2px</div><div class="note">Default. Buttons, cards, badges, inputs.</div></div>
+  <div class="cell"><div class="sq circle"></div><div class="name">Full</div><div class="tok">9999px</div><div class="note">Status dots, step circles only.</div></div>
+</body></html>

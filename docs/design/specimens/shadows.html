@@ -1,0 +1,19 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../tokens/colors_and_type.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;font-family:var(--font-body);padding:30px;display:flex;justify-content:space-around;align-items:center;gap:20px}
+  .cell{text-align:center;display:flex;flex-direction:column;align-items:center;gap:12px}
+  .sw{width:100px;height:60px;background:#0A0A0A;border:1px solid #1F1F1F;border-radius:2px}
+  .a{box-shadow:0 0 10px rgba(255,0,0,.1)}
+  .b{box-shadow:0 0 20px rgba(255,0,0,.15)}
+  .c{box-shadow:0 0 20px rgba(255,0,0,.2),0 0 60px rgba(255,0,0,.1)}
+  .name{font-family:"Chakra Petch",sans-serif;font-size:10px;font-weight:600;letter-spacing:.15em;text-transform:uppercase;color:#fff}
+  .tok{font-family:var(--font-mono);font-size:9px;color:#4A4A4A;letter-spacing:.05em}
+</style></head>
+<body>
+  <div class="cell"><div class="sw a"></div><div class="name">Glow SM</div><div class="tok">0 0 10px / .10</div></div>
+  <div class="cell"><div class="sw b"></div><div class="name">Glow</div><div class="tok">0 0 20px / .15</div></div>
+  <div class="cell"><div class="sw c"></div><div class="name">Glow LG</div><div class="tok">20px .20 + 60px .10</div></div>
+</body></html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../tokens/colors_and_type.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;font-family:var(--font-body);padding:18px 24px;display:flex;flex-direction:column;gap:6px}
+  .row{display:flex;align-items:center;gap:14px;padding:4px 0}
+  .bar{background:#FF0000;height:14px;border-radius:2px;opacity:.85}
+  .tok{font-family:var(--font-mono);font-size:10px;color:#4A4A4A;width:84px}
+  .px{font-family:var(--font-mono);font-size:10px;color:#8A8A8A;width:40px}
+  .use{font-family:"Outfit",sans-serif;font-size:11px;color:#D5D5D5}
+</style></head>
+<body>
+  <div class="row"><div class="tok">--space-2</div><div class="px">8px</div><div class="bar" style="width:8px"></div><div class="use">Icon gaps, pill spacing</div></div>
+  <div class="row"><div class="tok">--space-4</div><div class="px">16px</div><div class="bar" style="width:16px"></div><div class="use">Label → input, small stacks</div></div>
+  <div class="row"><div class="tok">--space-6</div><div class="px">24px</div><div class="bar" style="width:24px"></div><div class="use">Card padding (p-6)</div></div>
+  <div class="row"><div class="tok">--space-8</div><div class="px">32px</div><div class="bar" style="width:32px"></div><div class="use">Grid gap default (gap-8)</div></div>
+  <div class="row"><div class="tok">--space-16</div><div class="px">64px</div><div class="bar" style="width:64px"></div><div class="use">Section → content (mt-16)</div></div>
+  <div class="row"><div class="tok">--space-28</div><div class="px">112px</div><div class="bar" style="width:112px"></div><div class="use">Section padding-y (py-28)</div></div>
+</body></html>

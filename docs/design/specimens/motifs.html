@@ -1,0 +1,30 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../tokens/colors_and_type.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;font-family:var(--font-body);padding:0;height:300px;position:relative;overflow:hidden}
+  .grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,0,0,.06) 1px,transparent 1px),linear-gradient(90deg,rgba(255,0,0,.06) 1px,transparent 1px);background-size:40px 40px}
+  .radial{position:absolute;inset:0;background:radial-gradient(ellipse at 30% 50%,rgba(255,0,0,.15) 0%,transparent 55%)}
+  @keyframes sc{0%{transform:translateY(-20px)}100%{transform:translateY(320px)}}
+  .scan{position:absolute;left:0;right:0;height:2px;background:#FF0000;opacity:.15;animation:sc 4s linear infinite}
+  .dot{position:absolute;width:3px;height:3px;border-radius:50%;background:#FF0000}
+  .overlay{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:8px}
+  .tag{font-family:"Chakra Petch",sans-serif;font-size:11px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;color:#FF0000}
+  .caption{font-family:var(--font-mono);font-size:10px;color:#8A8A8A;letter-spacing:.1em}
+</style></head>
+<body>
+  <div class="grid"></div>
+  <div class="radial"></div>
+  <div class="scan"></div>
+  <div class="dot" style="top:40px;left:80px;opacity:.5"></div>
+  <div class="dot" style="top:120px;left:200px;opacity:.4"></div>
+  <div class="dot" style="top:60px;left:340px;opacity:.6"></div>
+  <div class="dot" style="top:180px;left:440px;opacity:.35"></div>
+  <div class="dot" style="top:230px;left:150px;opacity:.45"></div>
+  <div class="dot" style="top:90px;left:560px;opacity:.55"></div>
+  <div class="overlay">
+    <div class="tag">Signature Background</div>
+    <div class="caption">Black · grid · radial glow · particles · scan line</div>
+  </div>
+</body></html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../tokens/colors_and_type.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;color:var(--fg-2);font-family:var(--font-body);padding:16px 24px}
+  .row{display:flex;align-items:baseline;gap:16px;padding:10px 0;border-bottom:1px solid var(--sp-border)}
+  .row:last-child{border-bottom:0}
+  .tok{font-family:var(--font-mono);font-size:10px;color:var(--fg-4);letter-spacing:.05em;width:80px;flex-shrink:0}
+  .sw{width:60px;height:24px;border-radius:2px;flex-shrink:0;border:1px solid var(--sp-border)}
+  .name{font-family:var(--font-heading);font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:#fff;width:100px;flex-shrink:0}
+  .hex{font-family:var(--font-mono);font-size:10px;color:var(--fg-3);letter-spacing:.05em}
+</style></head>
+<body>
+  <div class="row"><div class="sw" style="background:#FFFFFF"></div><div class="name">White</div><div class="tok">--sp-white</div><div class="hex">#FFFFFF · headlines, primary text</div></div>
+  <div class="row"><div class="sw" style="background:#D5D5D5"></div><div class="name">Gray 200</div><div class="tok">--sp-gray-200</div><div class="hex">#D5D5D5 · body copy default</div></div>
+  <div class="row"><div class="sw" style="background:#8A8A8A"></div><div class="name">Gray 400</div><div class="tok">--sp-gray-400</div><div class="hex">#8A8A8A · secondary copy</div></div>
+  <div class="row"><div class="sw" style="background:#4A4A4A"></div><div class="name">Gray 600</div><div class="tok">--sp-gray-600</div><div class="hex">#4A4A4A · captions, footer</div></div>
+  <div class="row"><div class="sw" style="background:#CC0000"></div><div class="name">Red Dark</div><div class="tok">--sp-red-dark</div><div class="hex">#CC0000 · hover / critical</div></div>
+</body></html>

@@ -1,0 +1,20 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../tokens/colors_and_type.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;font-family:var(--font-body);padding:22px 24px;display:flex;flex-direction:column;gap:18px}
+  .row{display:flex;align-items:center;gap:18px}
+  .eyebrow{font-family:"Chakra Petch",sans-serif;font-size:12px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:#FF0000}
+  .pill{display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border:1px solid rgba(255,0,0,.2);background:rgba(255,0,0,.05);border-radius:2px;font-family:"Chakra Petch",sans-serif;font-size:11px;font-weight:600;letter-spacing:.3em;text-transform:uppercase;color:#FF0000}
+  .dot{width:8px;height:8px;border-radius:50%;background:#FF0000}
+  @keyframes p{0%,100%{opacity:1}50%{opacity:.35}}
+  .dot{animation:p 2s ease-in-out infinite}
+  .mono{font-family:var(--font-mono);font-size:11px;letter-spacing:.2em;text-transform:uppercase;color:#FF0000}
+  .meta{font-family:var(--font-mono);font-size:10px;color:#4A4A4A;margin-left:auto}
+</style></head>
+<body>
+  <div class="row"><div class="eyebrow">What We Do</div><div class="meta">.sp-eyebrow · 0.2em</div></div>
+  <div class="row"><div class="pill"><span class="dot"></span>Now Accepting Clients</div><div class="meta">.sp-eyebrow-pill · 0.3em</div></div>
+  <div class="row"><div class="mono">SPECTER AWARE</div><div class="meta">.sp-mono-label</div></div>
+</body></html>

@@ -1,0 +1,43 @@
+<!-- Shared base for all design system preview cards. Each card lives on a ~700px canvas. -->
+<style>
+  @import url("../tokens/colors_and_type.css");
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: var(--sp-black); color: var(--fg-2); font-family: var(--font-body); }
+  body {
+    padding: 24px;
+    min-height: 100vh;
+    position: relative;
+  }
+  /* Brand noise */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.03;
+    z-index: 50;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  .label {
+    font-family: var(--font-heading);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--fg-4);
+  }
+  .meta {
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--fg-4);
+    letter-spacing: 0.05em;
+  }
+  .accent-label {
+    font-family: var(--font-heading);
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--sp-red);
+  }
+</style>

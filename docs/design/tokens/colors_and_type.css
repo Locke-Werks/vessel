@@ -1,0 +1,209 @@
+/* Specter Point Intelligence — Colors & Type
+ * Brand: Tactical cybersecurity for SMBs. Monochromatic + single accent red.
+ * Extracted from specterpoint/src/app/globals.css and marketing components.
+ */
+
+/* ── Web fonts (Google Fonts — exact match to codebase's next/font) ── */
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Outfit:wght@300;400;500;600;700&display=swap");
+
+:root {
+  /* ── Brand Colors — DO NOT DEVIATE ── */
+  --sp-black:        #000000;  /* primary background */
+  --sp-red:          #FF0000;  /* signature accent */
+  --sp-white:        #FFFFFF;  /* primary foreground */
+  --sp-surface:      #0A0A0A;  /* section backgrounds, cards */
+  --sp-elevated:     #141414;  /* inputs, raised surfaces */
+  --sp-border:       #1F1F1F;  /* hairlines, dividers */
+  --sp-gray-600:     #4A4A4A;  /* captions, footer text */
+  --sp-gray-400:     #8A8A8A;  /* body secondary */
+  --sp-gray-200:     #D5D5D5;  /* body primary */
+  --sp-red-dark:     #CC0000;  /* hover state, critical */
+
+  /* Alpha-layered red — for glows, tinted backgrounds, borders */
+  --sp-red-glow:     rgba(255, 0, 0, 0.15);
+  --sp-red-subtle:   rgba(255, 0, 0, 0.08);
+  --sp-red-20:       rgba(255, 0, 0, 0.20);
+  --sp-red-10:       rgba(255, 0, 0, 0.10);
+  --sp-red-05:       rgba(255, 0, 0, 0.05);
+  --sp-red-02:       rgba(255, 0, 0, 0.02);
+
+  /* ── Semantic colors ── */
+  --success: #00CC66;
+  --warning: #FFB800;
+  --danger:  #FF0000;  /* aliases --sp-red */
+  --info:    #0088FF;
+
+  /* ── Foreground / background roles ── */
+  --fg-1: var(--sp-white);      /* headlines, primary text */
+  --fg-2: var(--sp-gray-200);   /* body copy */
+  --fg-3: var(--sp-gray-400);   /* secondary copy */
+  --fg-4: var(--sp-gray-600);   /* captions, timestamps */
+  --fg-accent: var(--sp-red);   /* eyebrows, links, focus */
+
+  --bg-0: var(--sp-black);      /* page */
+  --bg-1: var(--sp-surface);    /* sections */
+  --bg-2: var(--sp-elevated);   /* cards, inputs */
+
+  /* ── Type ── */
+  --font-heading: "Chakra Petch", ui-sans-serif, system-ui, sans-serif;
+  --font-body:    "Outfit", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:    ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* ── Shadows & glows ── */
+  --shadow-red-glow:    0 0 20px rgba(255, 0, 0, 0.15);
+  --shadow-red-glow-sm: 0 0 10px rgba(255, 0, 0, 0.10);
+  --shadow-red-glow-lg: 0 0 30px rgba(255, 0, 0, 0.20), 0 0 60px rgba(255, 0, 0, 0.10);
+  --shadow-card-hover:  0 0 20px rgba(255, 0, 0, 0.05);
+
+  /* ── Radii ── *
+   * Specter Point uses sharp corners. rounded-sm (2px) is the system standard.
+   * Pills/circles only for status dots & step numbers.
+   */
+  --radius-none:  0;
+  --radius-sm:    2px;
+  --radius-full:  9999px;
+
+  /* ── Spacing scale (Tailwind 4 defaults used) ── */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-8:  32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-28: 112px;  /* major section padding-y */
+  --space-32: 128px;  /* hero padding */
+
+  /* ── Letter-spacing (critical to brand voice) ── */
+  --tracking-heading: 0.025em;  /* default heading letter-spacing */
+  --tracking-wider:   0.05em;
+  --tracking-wide:    0.025em;
+  --tracking-eyebrow: 0.2em;    /* UPPERCASE eyebrows + nav labels */
+  --tracking-caps:    0.3em;    /* hero eyebrow, CTA pills */
+}
+
+/* ── Base ── */
+body {
+  background: var(--bg-0);
+  color: var(--fg-2);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Subtle noise overlay (from globals.css — 3% opacity fractalNoise). Scope to body::before in production. */
+
+/* ── Semantic typography primitives ── */
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-heading);
+  color: var(--fg-1);
+  letter-spacing: var(--tracking-heading);
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+h1 {
+  /* Hero display — 48–72px range */
+  font-size: clamp(2.75rem, 5.5vw, 4.5rem);
+  line-height: 1.1;
+  letter-spacing: var(--tracking-wide);
+}
+h2 {
+  /* Section headline — 30–48px */
+  font-size: clamp(1.875rem, 3.5vw, 3rem);
+  line-height: 1.15;
+}
+h3 {
+  /* Card / sub-section — 18–24px */
+  font-size: 1.25rem;
+  line-height: 1.3;
+  font-weight: 600;
+}
+h4 {
+  font-size: 1rem;
+  line-height: 1.35;
+  font-weight: 600;
+}
+
+p {
+  line-height: 1.6;
+  color: var(--fg-3);
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+  transition: color 0.2s ease, text-shadow 0.3s ease;
+}
+
+/* ── Utility classes mirroring the codebase ── */
+
+/* Eyebrow — small uppercase red label above every section heading */
+.sp-eyebrow {
+  font-family: var(--font-heading);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--sp-red);
+}
+
+/* Hero eyebrow — tighter, caps-tracked, in a bordered pill */
+.sp-eyebrow-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--sp-red-20);
+  background: var(--sp-red-05);
+  border-radius: var(--radius-sm);
+  font-family: var(--font-heading);
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-caps);
+  color: var(--sp-red);
+}
+
+/* Mono micro-label — used above sub-product names like "Specter Aware" */
+.sp-mono-label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem; /* 11px */
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-eyebrow);
+  color: var(--sp-red);
+}
+
+/* Body */
+.sp-body        { color: var(--fg-2); font-size: 1rem; line-height: 1.6; }
+.sp-body-sm     { color: var(--fg-3); font-size: 0.875rem; line-height: 1.6; }
+.sp-body-xs     { color: var(--fg-4); font-size: 0.75rem; line-height: 1.5; }
+
+/* Nav link */
+.sp-nav-link {
+  font-family: var(--font-heading);
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wider);
+  color: var(--fg-3);
+}
+.sp-nav-link:hover { color: var(--fg-1); }
+
+/* Selection */
+::selection { background: var(--sp-red); color: var(--sp-white); }
+
+/* Scrollbar (webkit) */
+::-webkit-scrollbar      { width: 6px; }
+::-webkit-scrollbar-track{ background: var(--bg-1); }
+::-webkit-scrollbar-thumb{ background: var(--sp-border); border-radius: 2px; }
+::-webkit-scrollbar-thumb:hover { background: var(--sp-red); }
+
+/* Focus ring */
+*:focus-visible {
+  outline: 1px solid var(--sp-red);
+  outline-offset: 2px;
+}

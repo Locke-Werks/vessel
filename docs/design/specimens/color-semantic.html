@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../tokens/colors_and_type.css">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#000;color:var(--fg-2);font-family:var(--font-body);padding:20px}
+  .row{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .sw{border-radius:2px;padding:10px;height:120px;display:flex;flex-direction:column;justify-content:space-between;border:1px solid var(--sp-border);background:#0A0A0A}
+  .dot{width:22px;height:22px;border-radius:2px}
+  .sw .name{font-family:var(--font-heading);font-size:11px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:#fff}
+  .hex{font-family:var(--font-mono);font-size:10px;color:var(--fg-4);letter-spacing:.05em}
+  .usage{font-size:10px;color:var(--fg-3);line-height:1.35}
+</style></head>
+<body>
+  <div class="row">
+    <div class="sw"><div class="dot" style="background:#00CC66"></div><div><div class="name">Success</div><div class="usage">Low risk tier, active subscriber</div></div><div class="hex">#00CC66</div></div>
+    <div class="sw"><div class="dot" style="background:#FFB800"></div><div><div class="name">Warning</div><div class="usage">Medium risk, cancel pending</div></div><div class="hex">#FFB800</div></div>
+    <div class="sw"><div class="dot" style="background:#FF0000"></div><div><div class="name">Danger</div><div class="usage">High risk, errors, alerts</div></div><div class="hex">#FF0000</div></div>
+    <div class="sw"><div class="dot" style="background:#0088FF"></div><div><div class="name">Info</div><div class="usage">Reports-purchased, neutral note</div></div><div class="hex">#0088FF</div></div>
+  </div>
+</body></html>
