@@ -1,0 +1,71 @@
+# Build artifacts
+build/
+out/
+cmake-build-*/
+DerivedData/
+*.o
+*.obj
+*.lib
+*.dll
+*.so
+*.dylib
+*.exe
+*.pdb
+
+# Driver build artifacts
+*.sys
+*.cat
+*.inf.bak
+drivers/diaphragm/build/
+drivers/diaphragm/signing/.local/
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.xcworkspace
+xcuserdata/
+*.xcuserstate
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+Makefile
+compile_commands.json
+
+# iOS
+clients/ios/Pods/
+clients/ios/*.ipa
+clients/ios/build/
+clients/ios/DerivedData/
+clients/ios/fastlane/report.xml
+clients/ios/fastlane/Preview.html
+clients/ios/fastlane/screenshots
+clients/ios/fastlane/test_output
+
+# Node / WebUI
+node_modules/
+host/src/webui/dist/
+host/src/webui/.next/
+host/src/webui/.turbo/
+
+# OS noise
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Logs
+*.log
+logs/
+
+# Local config
+.env
+.env.local
+*.local
+
+# Private working notes — Phase 0 spike, scratch docs
+docs/spike/
+docs/private/
