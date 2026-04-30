@@ -575,7 +575,7 @@ Any cap not set on both sides is disabled for the session. Clients without `CAP_
 +--------+--------+----------------+--------+
 ```
 
-Reserved opcode range for Vessel extensions: `0x80–0xBF` (32 messages). Apollo's existing range is `0x00–0x7F`.
+Reserved opcode range for Vessel extensions: `0x6000–0x60FF` (256 messages, **16-bit** opcode space — `control_header_v2.type` is `std::uint16_t`). Existing namespaces in Apollo's control protocol: `0x01xx`–`0x03xx` (GameStream legacy), `0x30xx` (Apollo extensions), `0x55xx` (Sunshine extensions). Vessel's `0x6000–0x60FF` is unallocated. Confirmed in Phase 0.2 (`docs/spike/apollo_protocol_map.md`).
 
 ### Audio frame (data channel)
 
