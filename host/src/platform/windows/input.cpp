@@ -327,11 +327,10 @@ namespace platf {
      * @param smallMotor The small motor.
      */
     void rumble(target_t::pointer target, std::uint8_t largeMotor, std::uint8_t smallMotor) {
-      // config::input.forward_rumble - Default is true so ignore rumble messages when false
-      if( config::input.forward_rumble == false ) {
-        // Do nothing; just return
-        return;
-      }
+      // Vessel: rumble feedback is silently dropped at the protocol layer
+      // (stream.cpp no longer encodes a wire frame for it). The ViGEm callback
+      // still fires for compatibility with the gamepad emulation that will be
+      // stripped wholesale in the next Phase 1.3 PR.
       for (int x = 0; x < gamepads.size(); ++x) {
         auto &gamepad = gamepads[x];
 
