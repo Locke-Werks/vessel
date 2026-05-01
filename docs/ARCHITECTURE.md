@@ -140,7 +140,10 @@ host/
 ├── package.json, vite.config.js    ← WebUI build (Vite + Vue)
 ├── package-lock.json               ← committed for reproducible WebUI builds
 ├── cmake/                          ← forked build config (find_package, target setup, packaging)
-├── src/                            ← forked source (still flat, Apollo's layout — reorganization in Phase 1.3+)
+├── src/                            ← forked source (still mostly flat, Apollo's layout)
+│   └── audio/                      ← Phase 2 audio components (subdir created Phase 2.3)
+│       ├── demand_monitor.h        ← Larynx public interface
+│       └── demand_monitor.cpp      ← Larynx WASAPI session watcher
 ├── src_assets/                     ← embedded assets (icons, shaders, etc.) — replaced/restyled in Phase 1.4
 ├── tests/                          ← test scaffold from Apollo
 ├── tools/                          ← sunshinesvc, audio-info helpers
@@ -196,12 +199,62 @@ CONVENTIONS.md mandates the GPLv3 Vessel header on every first-party source file
 
 ---
 
+## Phase 2 progress (snapshot)
+
+The demand bridge — Vessel's headline feature — is being built incrementally. Status as of this revision:
+
+| Component | File | State |
+|-----------|------|-------|
+| Demand bridge spec | `docs/AUDIO_DEMAND_SPEC.md` | ✅ written; the contract every Phase 2 implementation reads from |
+| Larynx (WASAPI demand monitor) | `host/src/audio/demand_monitor.{h,cpp}` | ✅ scaffolded; class compiles, not yet wired into `main.cpp` |
+| Wire frame encoder for `MIC_DEMAND_*` | (new file pending in `host/src/audio/` or `host/src/`) | ⏳ |
+| Capability negotiation `CAP_AUDIO_DEMAND` | host pairing handshake + moonlight-common-c | ⏳ |
+| Diaphragm (virtual mic driver) | `drivers/diaphragm/` | ⏳ — separate WDK project, not started |
+| Bidirectional Opus pipeline | `host/src/audio/opus_pipeline.cpp` (new) + client | ⏳ |
+| AEAD hardening | `host/src/audio/` + crypto | ⏳ |
+| Vocal Cord (iOS audio session orchestrator) | `clients/ios/Vessel/Audio/VocalCord.swift` | ⏳ — Phase 3 |
+
+The internal naming (Larynx, Diaphragm, Vocal Cord, Quill, Spectrum) lives in the codebase, the spec, and this doc only. User-facing surfaces use plain language.
+
+### Larynx public interface (current)
+
+```cpp
+namespace audio {
+  enum class demand_state_e { idle, anticipating, active };
+
+  struct demand_session_t {
+    std::uint32_t pid;
+    std::string process_name;  // lowercased exe basename, "" on lookup denial
+    bool is_active;
+  };
+
+  using demand_callback_t = std::function<void(
+    demand_state_e,
+    const std::vector<demand_session_t> &)>;
+
+  class demand_monitor_t {
+   public:
+    demand_monitor_t();
+    ~demand_monitor_t();
+    [[nodiscard]] bool start(demand_callback_t);
+    void stop();
+   private:
+    struct impl;
+    std::unique_ptr<impl> _impl;
+  };
+}
+```
+
+The callback fires from the monitor's COM apartment thread, not the caller's. It only reports `idle` ↔ `anticipating`; the `active` transition is owned by the wire layer once it sees `MIC_AVAIL_READY` from the client. State semantics match `docs/AUDIO_DEMAND_SPEC.md` §4.
+
 ## Future revisions
 
 This doc is updated whenever component boundaries change. Notable events that trigger a revision:
 
-- Phase 1.3 closes (component map updates as gaming features come out)
-- Phase 2.1 lands Diaphragm (new component)
-- Phase 2.3 lands Larynx (new component, demand bridge active)
+- Phase 2.3 wire-frame encoder lands and Larynx wires into `main.cpp` startup (demand bridge transmits)
+- Phase 2.1 lands Diaphragm driver scaffolding
+- Phase 2.2 lands the bidirectional Opus pipeline
+- Phase 2.4 lands AEAD hardening
 - Phase 3 lands the iOS client (Vocal Cord, Quill, Spectrum become real)
 - Any time a new submodule joins the tier-1 vendored set
+- Any time the WebUI gets replaced by the companion-binary control panel (post-v1.0; see project memory)
