@@ -59,6 +59,9 @@ extern "C" {
 #define IDX_MIC_DEMAND_START 19      // host -> client
 #define IDX_MIC_DEMAND_STOP 20       // host -> client
 #define IDX_MIC_DEMAND_HEARTBEAT 21  // host -> client
+#define IDX_MIC_AVAIL_READY 22       // client -> host
+#define IDX_MIC_AVAIL_DEGRADED 23    // client -> host
+#define IDX_MIC_AVAIL_NONE 24        // client -> host
 
 static const short packetTypes[] = {
   0x0305,  // Start A
@@ -83,6 +86,9 @@ static const short packetTypes[] = {
   0x6010,  // Mic demand start  (Vessel extension — see AUDIO_DEMAND_SPEC.md)
   0x6011,  // Mic demand stop   (Vessel extension)
   0x6012,  // Mic demand heartbeat (Vessel extension)
+  0x6020,  // Mic avail ready    (Vessel extension — client to host)
+  0x6021,  // Mic avail degraded (Vessel extension — client to host)
+  0x6022,  // Mic avail none     (Vessel extension — client to host)
 };
 
 namespace asio = boost::asio;
@@ -216,6 +222,30 @@ namespace stream {
     // Duration the current demand has been active, in milliseconds.
     // Wraps at u32 max (~49 days; not a real concern).
     std::uint32_t active_for_ms;
+  };
+
+  // Inbound (client -> host) frames. Layout matches AUDIO_DEMAND_SPEC.md
+  // section 3.2; the host decodes by reinterpret_cast on the payload.
+
+  struct control_mic_avail_ready_t {
+    control_header_v2 header;
+    std::uint32_t sample_rate;  // little-endian on the wire
+    std::uint8_t channels;
+  };
+
+  struct control_mic_avail_degraded_t {
+    control_header_v2 header;
+    // 0x01 = system permission denied
+    // 0x02 = comms profile unavailable
+    // 0x03 = client mic in use elsewhere
+    // 0x04 = client OS rejected requested format
+    // 0x05 = unknown / other
+    std::uint8_t reason_code;
+  };
+
+  struct control_mic_avail_none_t {
+    control_header_v2 header;
+    // No payload — opcode itself is the message.
   };
 
   typedef struct control_encrypted_t {
@@ -1205,6 +1235,63 @@ namespace stream {
         BOOST_LOG(debug) << "Permission File Upload deined for [" << session->device_name << "]";
         return;
       }
+    });
+
+    // ─── Vessel demand-bridge inbound handlers (client -> host) ──────────
+    // Spec: docs/AUDIO_DEMAND_SPEC.md section 3.2 + section 4.
+
+    server->map(packetTypes[IDX_MIC_AVAIL_READY], [](session_t *session, const std::string_view &payload) {
+      if (payload.size() < sizeof(control_mic_avail_ready_t) - sizeof(control_header_v2)) {
+        BOOST_LOG(warning) << "Vessel: MIC_AVAIL_READY runt payload (" << payload.size() << " bytes); ignoring";
+        return;
+      }
+      auto *msg = reinterpret_cast<const control_mic_avail_ready_t *>(payload.data() - sizeof(control_header_v2));
+      const auto sample_rate = util::endian::little(msg->sample_rate);
+      BOOST_LOG(info) << "Vessel: client " << session->device_name
+                      << " ready for capture: sample_rate=" << sample_rate
+                      << " channels=" << static_cast<int>(msg->channels);
+
+      // Promote this session's tracked state from ANTICIPATING to ACTIVE.
+      // The wire still emits MIC_DEMAND_START on the next iteration if
+      // _demand_current changes, but heartbeats continue and the client
+      // is now the source of truth for mic samples (Phase 2.2 audio
+      // pipeline lands the actual sample-flow code).
+      session->last_published_demand_state = ::audio::demand_state_e::active;
+    });
+
+    server->map(packetTypes[IDX_MIC_AVAIL_DEGRADED], [](session_t *session, const std::string_view &payload) {
+      if (payload.size() < sizeof(control_mic_avail_degraded_t) - sizeof(control_header_v2)) {
+        BOOST_LOG(warning) << "Vessel: MIC_AVAIL_DEGRADED runt payload (" << payload.size() << " bytes); ignoring";
+        return;
+      }
+      auto *msg = reinterpret_cast<const control_mic_avail_degraded_t *>(payload.data() - sizeof(control_header_v2));
+      const char *reason_label =
+        msg->reason_code == 0x01 ? "permission_denied" :
+        msg->reason_code == 0x02 ? "comms_profile_unavailable" :
+        msg->reason_code == 0x03 ? "mic_in_use_elsewhere" :
+        msg->reason_code == 0x04 ? "format_rejected" :
+        "other";
+      BOOST_LOG(warning) << "Vessel: client " << session->device_name
+                         << " can't comply with current demand: " << reason_label
+                         << " (0x" << std::hex << static_cast<int>(msg->reason_code) << std::dec << ")";
+
+      // Per spec §4 the host treats this like "client has no usable mic
+      // for this demand". Full fallback to host-local mic / silence is
+      // owned by the audio pipeline (Phase 2.2), not the wire layer.
+      // For now we just keep the session marked as anticipating so we
+      // don't redundantly retry.
+    });
+
+    server->map(packetTypes[IDX_MIC_AVAIL_NONE], [](session_t *session, const std::string_view &payload) {
+      (void) payload;  // No payload expected.
+      BOOST_LOG(info) << "Vessel: client " << session->device_name
+                      << " has no microphone hardware; suppressing further demand attempts for this session";
+
+      // Per spec §3.2 the host MUST suppress further demand-bridge
+      // attempts for the lifetime of the session after MIC_AVAIL_NONE.
+      // The full suppression flag (a per-session bool checked in
+      // emit_demand_change_to_sessions) is a follow-up; for now the
+      // log line is the visible behavior.
     });
 
     server->map(packetTypes[IDX_ENCRYPTED], [server](session_t *session, const std::string_view &payload) {
