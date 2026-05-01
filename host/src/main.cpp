@@ -441,6 +441,7 @@ int main(int argc, char *argv[]) {
   // Spec: docs/AUDIO_DEMAND_SPEC.md sections 4 and 6.
   auto demand_monitor = std::make_unique<audio::demand_monitor_t>();
   if (!demand_monitor->start([](audio::demand_state_e state,
+                                std::uint8_t reason_code,
                                 const std::vector<audio::demand_session_t> &sessions) {
         const auto active_count = std::count_if(
           sessions.begin(), sessions.end(),
@@ -450,17 +451,15 @@ int main(int argc, char *argv[]) {
           state == audio::demand_state_e::anticipating ? "ANTICIPATING" :
           "ACTIVE";
         BOOST_LOG(info) << "Larynx: state=" << state_name
+                        << " reason=0x" << std::hex << static_cast<int>(reason_code) << std::dec
                         << " active_sessions=" << active_count
                         << "/" << sessions.size();
 
         // Push the new state into the broadcast layer. The next iteration
         // of controlBroadcastThread emits MIC_DEMAND_* frames to all
-        // connected client sessions. Per docs/AUDIO_DEMAND_SPEC.md §3.1
-        // the reason_code for the START frame is 0x01 on cold-start
-        // transitions; differentiation between cold-start (0x01) and
-        // additive-process (0x02) lands in a follow-up PR that tracks
-        // per-process transitions.
-        const std::uint8_t reason_code = (state == audio::demand_state_e::idle) ? 0 : 0x01;
+        // connected client sessions. Reason code is now sourced from
+        // Larynx's per-process transition tracking (cold-start 0x01 vs
+        // additive 0x02) rather than computed downstream.
         const std::uint8_t proc_count = static_cast<std::uint8_t>(
           std::min<std::size_t>(active_count, 255));
         stream::broadcast_demand_state_change(state, reason_code, proc_count);

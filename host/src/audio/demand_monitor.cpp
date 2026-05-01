@@ -139,36 +139,94 @@ namespace audio {
     }
 
     /**
-     * Re-evaluate aggregate state from the current session map and emit a
-     * callback if it transitioned. Called under _sessions_mutex.
+     * Demand debounce window from spec §4. A session must hold WASAPI
+     * Active continuously for this long before it counts toward the
+     * aggregate demand state. Probing apps that open and close capture
+     * inside this window are silently filtered.
      */
-    void publish_if_changed_locked() {
-      const bool any_active = std::any_of(
-        _sessions.begin(), _sessions.end(),
-        [](const auto &kv) { return kv.second.is_active; });
+    static constexpr auto DEBOUNCE_WINDOW = std::chrono::milliseconds(50);
 
-      const auto next = any_active
-        ? demand_state_e::anticipating
-        : demand_state_e::idle;
+    /**
+     * Promote a single session from pending → debounced-active. Caller
+     * holds _sessions_mutex. Increments the debounced count and fires
+     * the callback with the appropriate reason code (spec §3.1):
+     * 0x01 if this is the first active session, 0x02 if it joins others.
+     */
+    void promote_pending_locked(std::uint32_t pid) {
+      auto it = _sessions.find(pid);
+      if (it == _sessions.end()) return;
+      if (it->second.is_active) return;  // already promoted
+      it->second.is_active = true;
 
-      if (next == _last_published) return;
-      _last_published = next;
+      const std::uint32_t prev = _active_count_debounced;
+      ++_active_count_debounced;
 
-      // Snapshot for the callback (release lock before calling user code).
+      const std::uint8_t reason = (prev == 0)
+        ? DEMAND_REASON_COLD_START
+        : DEMAND_REASON_ADDITIVE;
+
+      _last_published = demand_state_e::anticipating;
+      publish_locked(demand_state_e::anticipating, reason);
+    }
+
+    /**
+     * Account for a session leaving debounced-active state (Inactive,
+     * Disconnected, or removed). Caller holds _sessions_mutex. If it
+     * was the last active session, fire idle/STOP. Otherwise stay
+     * silent — closing one process while others still capture is not
+     * a wire event per spec §3.1 (no MIC_DEMAND_STOP_ADDITIVE exists).
+     */
+    void deactivate_locked(std::uint32_t pid) {
+      auto it = _sessions.find(pid);
+      if (it == _sessions.end()) return;
+      if (!it->second.is_active) return;
+      it->second.is_active = false;
+
+      if (_active_count_debounced == 0) return;  // defensive
+      --_active_count_debounced;
+      if (_active_count_debounced > 0) return;
+
+      _last_published = demand_state_e::idle;
+      publish_locked(demand_state_e::idle, 0x00);
+    }
+
+    /**
+     * Walk pending sessions, promote any that have held Active for the
+     * full debounce window. Called from the STA pump every iteration
+     * (~20 ms cadence). Caller holds _sessions_mutex.
+     */
+    void tick_debounce_locked() {
+      if (_pending_active.empty()) return;
+      const auto now = std::chrono::steady_clock::now();
+      for (auto it = _pending_active.begin(); it != _pending_active.end(); ) {
+        if (now - it->second >= DEBOUNCE_WINDOW) {
+          const auto pid = it->first;
+          it = _pending_active.erase(it);
+          promote_pending_locked(pid);
+        } else {
+          ++it;
+        }
+      }
+    }
+
+    /**
+     * Snapshot the current sessions and fire the user callback. Caller
+     * holds _sessions_mutex. The callback runs under lock — keep it
+     * short and non-blocking; see header docstring.
+     */
+    void publish_locked(demand_state_e state, std::uint8_t reason) {
       std::vector<demand_session_t> snapshot;
       snapshot.reserve(_sessions.size());
       for (const auto &[pid, sess] : _sessions) {
         snapshot.push_back(sess);
       }
-
-      if (_callback) {
-        try {
-          _callback(next, snapshot);
-        } catch (const std::exception &e) {
-          BOOST_LOG(warning) << "Larynx: callback threw: " << e.what();
-        } catch (...) {
-          BOOST_LOG(warning) << "Larynx: callback threw unknown exception";
-        }
+      if (!_callback) return;
+      try {
+        _callback(state, reason, snapshot);
+      } catch (const std::exception &e) {
+        BOOST_LOG(warning) << "Larynx: callback threw: " << e.what();
+      } catch (...) {
+        BOOST_LOG(warning) << "Larynx: callback threw unknown exception";
       }
     }
 
@@ -186,10 +244,23 @@ namespace audio {
     demand_callback_t _callback;
     demand_state_e _last_published {demand_state_e::idle};
 
-    // Session map keyed by PID. Mutated only from the apartment thread, but
-    // the publish path can read; small mutex covers it.
+    // Session map keyed by PID. demand_session_t::is_active here means
+    // "debounced-active" (held WASAPI Active for >= DEBOUNCE_WINDOW).
+    // Mutated only from the apartment thread but readable from the publish
+    // path under the mutex.
     std::mutex _sessions_mutex;
     std::unordered_map<std::uint32_t, demand_session_t> _sessions;
+
+    // Per-PID timestamps of the moment a session last entered WASAPI Active
+    // and is awaiting promotion to debounced-active. Erased on
+    // promotion/deactivation. Iterated each pump tick.
+    std::unordered_map<std::uint32_t, std::chrono::steady_clock::time_point>
+      _pending_active;
+
+    // Count of currently debounced-active sessions. Cached so the publish
+    // path doesn't re-scan the map on every transition. Always equals the
+    // number of _sessions entries with is_active == true.
+    std::uint32_t _active_count_debounced {0};
 
     // Holds COM-registered notification objects so they outlive the thread
     // body and are released cleanly at shutdown. Vector of IUnknown* so
@@ -243,22 +314,31 @@ namespace audio {
     }
 
     HRESULT STDMETHODCALLTYPE OnStateChanged(AudioSessionState s) override {
-      const bool active = (s == AudioSessionStateActive);
-      {
-        std::lock_guard<std::mutex> lock(_parent->_sessions_mutex);
-        auto it = _parent->_sessions.find(_pid);
-        if (it == _parent->_sessions.end()) return S_OK;
-        if (it->second.is_active == active) return S_OK;
-        it->second.is_active = active;
-        _parent->publish_if_changed_locked();
+      const bool wasapi_active = (s == AudioSessionStateActive);
+      std::lock_guard<std::mutex> lock(_parent->_sessions_mutex);
+      auto it = _parent->_sessions.find(_pid);
+      if (it == _parent->_sessions.end()) return S_OK;
+
+      if (wasapi_active) {
+        // Already promoted or already pending — no-op.
+        if (it->second.is_active) return S_OK;
+        if (_parent->_pending_active.count(_pid)) return S_OK;
+        // Start the debounce window. Promotion happens in the pump tick.
+        _parent->_pending_active[_pid] = std::chrono::steady_clock::now();
+      } else {
+        // Inactive. Cancel any pending promotion and deactivate if the
+        // session had previously been promoted.
+        _parent->_pending_active.erase(_pid);
+        _parent->deactivate_locked(_pid);
       }
       return S_OK;
     }
 
     HRESULT STDMETHODCALLTYPE OnSessionDisconnected(AudioSessionDisconnectReason) override {
       std::lock_guard<std::mutex> lock(_parent->_sessions_mutex);
+      _parent->_pending_active.erase(_pid);
+      _parent->deactivate_locked(_pid);
       _parent->_sessions.erase(_pid);
-      _parent->publish_if_changed_locked();
       return S_OK;
     }
 
@@ -332,18 +412,23 @@ namespace audio {
 
     {
       std::lock_guard<std::mutex> lock(_sessions_mutex);
+      // is_active starts false and only becomes true after the pump
+      // promotes the session past the debounce window. If WASAPI reports
+      // the session as already Active, seed the pending map so the next
+      // tick promotes it.
       demand_session_t sess {
         .pid = static_cast<std::uint32_t>(pid),
         .process_name = name,
-        .is_active = (st == AudioSessionStateActive),
+        .is_active = false,
       };
       _sessions[sess.pid] = sess;
+      if (st == AudioSessionStateActive) {
+        _pending_active[sess.pid] = std::chrono::steady_clock::now();
+      }
 
       auto *ev = new session_state_listener(this, sc2, pid, std::move(name));
       sc2->RegisterAudioSessionNotification(ev);
       _registered.push_back(static_cast<IUnknown *>(ev));
-
-      publish_if_changed_locked();
     }
 
     sc2->Release();
@@ -414,12 +499,18 @@ namespace audio {
     _start_ok.store(true);
     SetEvent(_ready_event);
 
-    // STA pump. COM marshals events back here.
+    // STA pump. COM marshals events back here. Each iteration we also
+    // service the debounce timer; 20 ms cadence is fine inside a 50 ms
+    // window (worst-case promotion lag is one tick = ~20 ms).
     while (WaitForSingleObject(_shutdown_event, 0) != WAIT_OBJECT_0) {
       MSG msg;
       while (PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
         TranslateMessage(&msg);
         DispatchMessageW(&msg);
+      }
+      {
+        std::lock_guard<std::mutex> lock(_sessions_mutex);
+        tick_debounce_locked();
       }
       Sleep(20);
     }

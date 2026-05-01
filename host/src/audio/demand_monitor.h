@@ -45,8 +45,20 @@ namespace audio {
     std::string process_name; ///< Basename of the process image, lowercase.
                               ///< Empty string if the lookup failed (denied
                               ///< process access, etc.).
-    bool is_active;           ///< IAudioSessionState::Active vs Inactive
+    bool is_active;           ///< Demand-debounced active. True only after the
+                              ///< session has held WASAPI Active for the
+                              ///< debounce window (spec §4: 50 ms).
   };
+
+  /**
+   * Reason codes for `demand_state_e::anticipating` callbacks. Mirrors the
+   * MIC_DEMAND_START.reason_code wire field defined in
+   * docs/AUDIO_DEMAND_SPEC.md §3.1. For `idle` callbacks, reason is 0
+   * (STOP frames carry no reason on the wire).
+   */
+  constexpr std::uint8_t DEMAND_REASON_COLD_START = 0x01;
+  constexpr std::uint8_t DEMAND_REASON_ADDITIVE   = 0x02;
+  constexpr std::uint8_t DEMAND_REASON_RECOVERY   = 0x03;  // Reserved; not yet emitted.
 
   /**
    * Demand-state-change callback. Fires from the COM apartment thread the
@@ -55,12 +67,17 @@ namespace audio {
    * touch from other threads.
    *
    * @param new_state         The state the monitor is reporting now.
+   * @param reason_code       Spec §3.1 reason code:
+   *                            - `0x01` cold-start (first debounced-active session)
+   *                            - `0x02` additive (additional process while already active)
+   *                            - `0x00` for `idle` callbacks (STOP)
    * @param current_sessions  Snapshot of currently tracked sessions on the
    *                          default capture endpoint at the time the
    *                          callback fires.
    */
   using demand_callback_t = std::function<void(
     demand_state_e new_state,
+    std::uint8_t reason_code,
     const std::vector<demand_session_t> &current_sessions
   )>;
 
