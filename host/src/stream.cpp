@@ -801,28 +801,13 @@ namespace stream {
     }
 
     std::string payload;
-    if (msg.type == platf::gamepad_feedback_e::rumble || msg.type == platf::gamepad_feedback_e::rumble_triggers) {
-      // Vessel: rumble passthrough stripped. Ignore feedback of these types and
-      // do not encode a wire frame. The opcodes (IDX_RUMBLE_DATA / IDX_RUMBLE_TRIGGER_DATA)
-      // remain in the protocol table as deprecated placeholders to keep client
-      // compatibility on the wire.
+    if (msg.type == platf::gamepad_feedback_e::rumble || msg.type == platf::gamepad_feedback_e::rumble_triggers || msg.type == platf::gamepad_feedback_e::set_motion_event_state) {
+      // Vessel: rumble + motion-event passthrough stripped. Ignore feedback of
+      // these types and do not encode a wire frame. The opcodes
+      // (IDX_RUMBLE_DATA, IDX_RUMBLE_TRIGGER_DATA, IDX_SET_MOTION_EVENT) remain
+      // in the protocol table as deprecated placeholders for wire-format
+      // compatibility with stock Moonlight clients.
       return 0;
-    } else if (msg.type == platf::gamepad_feedback_e::set_motion_event_state) {
-      control_set_motion_event_t plaintext;
-      plaintext.header.type = packetTypes[IDX_SET_MOTION_EVENT];
-      plaintext.header.payloadLength = sizeof(plaintext) - sizeof(control_header_v2);
-
-      auto &data = msg.data.motion_event_state;
-
-      plaintext.id = util::endian::little(msg.id);
-      plaintext.reportrate = util::endian::little(data.report_rate);
-      plaintext.type = data.motion_type;
-
-      BOOST_LOG(verbose) << "Motion event state: "sv << msg.id << " :: "sv << util::hex(data.report_rate).to_string_view() << " :: "sv << util::hex(data.motion_type).to_string_view();
-      std::array<std::uint8_t, sizeof(control_encrypted_t) + crypto::cipher::round_to_pkcs7_padded(sizeof(plaintext)) + crypto::cipher::tag_size>
-        encrypted_payload;
-
-      payload = encode_control(session, util::view(plaintext), encrypted_payload);
     } else if (msg.type == platf::gamepad_feedback_e::set_rgb_led) {
       control_set_rgb_led_t plaintext;
       plaintext.header.type = packetTypes[IDX_SET_RGB_LED];
