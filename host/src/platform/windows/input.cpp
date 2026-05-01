@@ -802,7 +802,13 @@ namespace platf {
   void gamepad_battery(input_t &, const gamepad_battery_t &) {}
 
   std::vector<supported_gamepad_t> &supported_gamepads(input_t *) {
-    static std::vector<supported_gamepad_t> empty {};
-    return empty;
+    // Vessel: gamepads are stripped, but config.cpp's default-input initializer
+    // calls .front() on this list. Keep one placeholder entry so the
+    // initializer does not crash. The "auto" name matches Apollo's existing
+    // sentinel for "platform decides".
+    static std::vector<supported_gamepad_t> placeholder {
+      supported_gamepad_t {"auto", false, "gamepads-stripped-from-vessel"},
+    };
+    return placeholder;
   }
 }  // namespace platf
