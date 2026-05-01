@@ -201,17 +201,27 @@ CONVENTIONS.md mandates the GPLv3 Vessel header on every first-party source file
 
 ## Phase 2 progress (snapshot)
 
-The demand bridge — Vessel's headline feature — is being built incrementally. Status as of this revision:
+The demand bridge — Vessel's headline feature — is being built incrementally. Status as of this revision (Phase 2.3 host-side feature-complete; Phase 2.4 foundation in, wire integration pending):
 
-| Component | File | State |
-|-----------|------|-------|
+| Component | File / area | State |
+|-----------|-------------|-------|
 | Demand bridge spec | `docs/AUDIO_DEMAND_SPEC.md` | ✅ written; the contract every Phase 2 implementation reads from |
-| Larynx (WASAPI demand monitor) | `host/src/audio/demand_monitor.{h,cpp}` | ✅ scaffolded; class compiles, not yet wired into `main.cpp` |
-| Wire frame encoder for `MIC_DEMAND_*` | (new file pending in `host/src/audio/` or `host/src/`) | ⏳ |
-| Capability negotiation `CAP_AUDIO_DEMAND` | host pairing handshake + moonlight-common-c | ⏳ |
+| Larynx (WASAPI demand monitor) | `host/src/audio/demand_monitor.{h,cpp}` | ✅ wired into `main.cpp` startup; per-process transitions + 50 ms spec §4 debounce; reason codes 0x01 (cold start) and 0x02 (additive) emitted |
+| Wire frame encoders | `host/src/stream.cpp` | ✅ MIC_DEMAND_START / STOP / HEARTBEAT (host→client), MIC_AVAIL_READY / DEGRADED / NONE (client→host) |
+| Heartbeat | `host/src/stream.cpp` | ✅ emitted every `demand_bridge_heartbeat_ms` (default 5000, configurable [500, 60000]) while demand active |
+| Late-joiner sync | `host/src/stream.cpp` | ✅ per-session `last_published_demand_state`; clients connecting mid-demand get the START on the next broadcast tick |
+| No-mic suppression | `host/src/stream.cpp` | ✅ MIC_AVAIL_NONE latches `demand_suppressed_no_mic` for the session lifetime |
+| Capability negotiation | `host/src/rtsp.cpp`, `host/src/stream.h` | ✅ `x-vessel-general.featureFlags` SDP attribute; `VESSEL_FF_AUDIO_DEMAND` (0x0001) gates emission to consenting clients only; legacy clients see no MIC_DEMAND_* frames |
+| Filter config | `host/src/config.{h,cpp}`, `host/src/audio/demand_monitor.{h,cpp}` | ✅ `demand_bridge_enabled`, `demand_bridge_filter_mode` (none/whitelist/blacklist), `demand_bridge_filter` list per spec §8.1 |
+| Latency harness | `host/src/audio/demand_monitor.cpp`, `host/src/stream.cpp` | ✅ `Larynx-detect-lat=` and `Larynx-emit-lat=` info-level log lines for spec §7 budget validation |
+| Replay protection | `host/src/stream.cpp` | ✅ monotonic seq high-water mark on encrypted control frames; spec §6.5 |
+| ChaCha20-Poly1305 + HKDF-SHA256 | `host/src/crypto.{h,cpp}` | ✅ primitives landed; RFC 7539 / RFC 5869 test vectors verified |
+| AEAD wire integration | `host/src/stream.cpp` | ⏳ apply ChaCha20-Poly1305 to demand-bridge frames specifically; gated on a future `CAP_AUDIO_AEAD` capability |
+| Per-purpose key derivation at pairing | `host/src/nvhttp.cpp` (pairing path) | ⏳ HKDF with domain-separation `info` strings (`"vessel-demand-bridge-v1"`, etc.) |
+| 24h key rotation | new control opcode | ⏳ |
+| `docs/SECURITY.md` | `docs/SECURITY.md` | ✅ threat model written; updates inline with crypto / wire-format changes |
 | Diaphragm (virtual mic driver) | `drivers/diaphragm/` | ⏳ — separate WDK project, not started |
-| Bidirectional Opus pipeline | `host/src/audio/opus_pipeline.cpp` (new) + client | ⏳ |
-| AEAD hardening | `host/src/audio/` + crypto | ⏳ |
+| Bidirectional Opus pipeline | `host/src/audio/opus_pipeline.cpp` (new) + client | ⏳ — Phase 2.2 |
 | Vocal Cord (iOS audio session orchestrator) | `clients/ios/Vessel/Audio/VocalCord.swift` | ⏳ — Phase 3 |
 
 The internal naming (Larynx, Diaphragm, Vocal Cord, Quill, Spectrum) lives in the codebase, the spec, and this doc only. User-facing surfaces use plain language.
@@ -224,19 +234,32 @@ namespace audio {
 
   struct demand_session_t {
     std::uint32_t pid;
-    std::string process_name;  // lowercased exe basename, "" on lookup denial
-    bool is_active;
+    std::string process_name;   // lowercased exe basename, "" on lookup denial
+    bool is_active;             // demand-debounced active (held >= 50 ms)
   };
+
+  // Reason codes mirror MIC_DEMAND_START.reason_code (spec §3.1).
+  constexpr std::uint8_t DEMAND_REASON_COLD_START = 0x01;
+  constexpr std::uint8_t DEMAND_REASON_ADDITIVE   = 0x02;
+  constexpr std::uint8_t DEMAND_REASON_RECOVERY   = 0x03;  // reserved; not yet emitted
 
   using demand_callback_t = std::function<void(
     demand_state_e,
+    std::uint8_t reason_code,
     const std::vector<demand_session_t> &)>;
+
+  struct demand_monitor_config_t {
+    enum class filter_mode_e { none, whitelist, blacklist };
+    filter_mode_e filter_mode {filter_mode_e::none};
+    std::vector<std::string> filter;  // lowercase basenames
+  };
 
   class demand_monitor_t {
    public:
     demand_monitor_t();
     ~demand_monitor_t();
-    [[nodiscard]] bool start(demand_callback_t);
+    [[nodiscard]] bool start(demand_callback_t,
+                              demand_monitor_config_t = {});
     void stop();
    private:
     struct impl;
@@ -247,14 +270,31 @@ namespace audio {
 
 The callback fires from the monitor's COM apartment thread, not the caller's. It only reports `idle` ↔ `anticipating`; the `active` transition is owned by the wire layer once it sees `MIC_AVAIL_READY` from the client. State semantics match `docs/AUDIO_DEMAND_SPEC.md` §4.
 
+`is_active` in the snapshot means *demand-debounced* active — a session that held WASAPI Active for at least the spec §4 50 ms debounce window. Probing apps that open and close capture inside that window produce no callback at all.
+
+### Demand-bridge config surface (host)
+
+The keys below live in `audio_t` (`host/src/config.h`) and are parsed from `sunshine.conf`. Defaults reproduce spec §8.1.
+
+| Key | Type | Default | Effect |
+|-----|------|---------|--------|
+| `demand_bridge_enabled` | bool | `true` | `false` skips Larynx startup entirely; legacy virtual-mic-only path stays in effect |
+| `demand_bridge_filter_mode` | string | `none` | `none` / `whitelist` / `blacklist` |
+| `demand_bridge_filter` | list of strings | `[]` | Lowercased basenames matched case-insensitive against the captured process |
+| `demand_bridge_heartbeat_ms` | int | `5000` | Heartbeat period; clamped at parse time to `[500, 60000]` |
+
+## CI
+
+GitHub Actions workflow at `.github/workflows/host-build.yml` builds `host/sunshine.exe` on every push to `main` and every PR. Windows runner, MSYS2 UCRT64, Boost via FetchContent with `_deps/` cache. No test step yet — added when the test scaffolding from Apollo's `host/tests/` (googletest submodule) gets wired into the build.
+
 ## Future revisions
 
 This doc is updated whenever component boundaries change. Notable events that trigger a revision:
 
-- Phase 2.3 wire-frame encoder lands and Larynx wires into `main.cpp` startup (demand bridge transmits)
+- Phase 2.4 wire integration of ChaCha20-Poly1305 + per-purpose HKDF keys + 24h rotation
 - Phase 2.1 lands Diaphragm driver scaffolding
 - Phase 2.2 lands the bidirectional Opus pipeline
-- Phase 2.4 lands AEAD hardening
 - Phase 3 lands the iOS client (Vocal Cord, Quill, Spectrum become real)
 - Any time a new submodule joins the tier-1 vendored set
 - Any time the WebUI gets replaced by the companion-binary control panel (post-v1.0; see project memory)
+- Test scaffolding wiring up — turns the CI build job into build-then-test
