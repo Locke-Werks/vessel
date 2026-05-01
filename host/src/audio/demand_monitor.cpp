@@ -87,13 +87,20 @@ namespace audio {
     impl(const impl &) = delete;
     impl &operator=(const impl &) = delete;
 
-    [[nodiscard]] bool start(demand_callback_t callback) {
+    [[nodiscard]] bool start(demand_callback_t callback,
+                              demand_monitor_config_t config) {
       if (_running.exchange(true)) {
         BOOST_LOG(warning) << "Larynx::start called while already running";
         return false;
       }
 
       _callback = std::move(callback);
+      _config = std::move(config);
+      // Normalize filter list to lowercase; users may write "Teams.exe".
+      for (auto &name : _config.filter) {
+        std::transform(name.begin(), name.end(), name.begin(),
+                       [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      }
       _last_published = demand_state_e::idle;
       _shutdown_event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
       if (!_shutdown_event) {
@@ -242,6 +249,7 @@ namespace audio {
     HANDLE _ready_event {nullptr};
 
     demand_callback_t _callback;
+    demand_monitor_config_t _config;
     demand_state_e _last_published {demand_state_e::idle};
 
     // Session map keyed by PID. demand_session_t::is_active here means
@@ -410,6 +418,23 @@ namespace audio {
 
     auto name = process_name_for_pid(pid);
 
+    // Apply the configured filter. Filtered-out sessions are dropped on
+    // the floor — no listener is registered, no entry in _sessions. They
+    // therefore can't trigger demand and don't appear in callback snapshots.
+    // Spec: docs/AUDIO_DEMAND_SPEC.md §8.1.
+    using filter_mode_e = demand_monitor_config_t::filter_mode_e;
+    if (_config.filter_mode != filter_mode_e::none) {
+      const bool present = std::find(_config.filter.begin(),
+                                      _config.filter.end(),
+                                      name) != _config.filter.end();
+      const bool blocked = (_config.filter_mode == filter_mode_e::whitelist && !present)
+                          || (_config.filter_mode == filter_mode_e::blacklist && present);
+      if (blocked) {
+        sc2->Release();
+        return;
+      }
+    }
+
     {
       std::lock_guard<std::mutex> lock(_sessions_mutex);
       // is_active starts false and only becomes true after the pump
@@ -534,8 +559,9 @@ namespace audio {
   demand_monitor_t::demand_monitor_t() : _impl(std::make_unique<impl>()) {}
   demand_monitor_t::~demand_monitor_t() = default;
 
-  bool demand_monitor_t::start(demand_callback_t callback) {
-    return _impl->start(std::move(callback));
+  bool demand_monitor_t::start(demand_callback_t callback,
+                                demand_monitor_config_t config) {
+    return _impl->start(std::move(callback), std::move(config));
   }
 
   void demand_monitor_t::stop() {

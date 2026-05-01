@@ -82,6 +82,22 @@ namespace audio {
   )>;
 
   /**
+   * Larynx startup configuration. See docs/AUDIO_DEMAND_SPEC.md §8.1.
+   * Defaults reproduce "no filter, every process counts" behavior.
+   */
+  struct demand_monitor_config_t {
+    enum class filter_mode_e {
+      none,        ///< No filter; any capturing process triggers demand.
+      whitelist,   ///< Only processes in `filter` trigger demand.
+      blacklist,   ///< Processes in `filter` are excluded from demand.
+    };
+
+    filter_mode_e filter_mode {filter_mode_e::none};
+    /// Lowercase basenames (e.g. "teams.exe"). Compared case-insensitive.
+    std::vector<std::string> filter;
+  };
+
+  /**
    * Larynx — the host-side demand monitor.
    *
    * Lifecycle:
@@ -115,7 +131,8 @@ namespace audio {
     demand_monitor_t(const demand_monitor_t &) = delete;
     demand_monitor_t &operator=(const demand_monitor_t &) = delete;
 
-    [[nodiscard]] bool start(demand_callback_t callback);
+    [[nodiscard]] bool start(demand_callback_t callback,
+                              demand_monitor_config_t config = {});
     void stop();
 
     // pImpl. The struct itself is declared public so the COM listener

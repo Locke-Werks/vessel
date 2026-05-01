@@ -157,6 +157,17 @@ namespace config {
     bool stream;
     bool keep_default;
     bool auto_capture;
+
+    // Vessel demand bridge — see docs/AUDIO_DEMAND_SPEC.md §8.1.
+    // Setting demand_bridge_enabled=false skips Larynx startup entirely
+    // and falls back to legacy virtual-mic-only audio behavior.
+    bool demand_bridge_enabled;
+    // "none" | "whitelist" | "blacklist". Default "none" (every process
+    // capturing on the default endpoint counts toward demand).
+    std::string demand_bridge_filter_mode;
+    // Lowercase basenames (e.g. "teams.exe", "zoom.exe"). Matched
+    // case-insensitive against the captured process image name.
+    std::vector<std::string> demand_bridge_filter;
   };
 
   constexpr int ENCRYPTION_MODE_NEVER = 0;  // Never use video encryption, even if the client supports it

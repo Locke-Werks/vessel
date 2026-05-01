@@ -522,8 +522,11 @@ namespace config {
     {},  // audio_sink
     {},  // virtual_sink
     true,  // stream audio
-    true, // keep_sink_default
-    true, // auto_capture
+    true,  // keep_sink_default
+    true,  // auto_capture
+    true,  // demand_bridge_enabled — Vessel default; spec §8.1
+    "none",  // demand_bridge_filter_mode
+    {},  // demand_bridge_filter
   };
 
   stream_t stream {
@@ -1231,6 +1234,10 @@ namespace config {
     bool_f(vars, "stream_audio", audio.stream);
     bool_f(vars, "keep_sink_default", audio.keep_default);
     bool_f(vars, "auto_capture_sink", audio.auto_capture);
+    bool_f(vars, "demand_bridge_enabled", audio.demand_bridge_enabled);
+    string_restricted_f(vars, "demand_bridge_filter_mode", audio.demand_bridge_filter_mode,
+                        {"none"sv, "whitelist"sv, "blacklist"sv});
+    list_string_f(vars, "demand_bridge_filter", audio.demand_bridge_filter);
 
     string_restricted_f(vars, "origin_web_ui_allowed", nvhttp.origin_web_ui_allowed, {"pc"sv, "lan"sv, "wan"sv});
 

@@ -433,39 +433,56 @@ int main(int argc, char *argv[]) {
   std::thread configThread {confighttp::start};
   std::thread rtspThread {rtsp_stream::start};
 
-  // Vessel: start Larynx — the host-side WASAPI demand monitor.
-  // For now the callback only logs state transitions. The follow-up PR
-  // wires it to stream::send_mic_demand_* by iterating connected
-  // sessions. The monitor must outlive the main loop; RAII via
-  // unique_ptr handles shutdown stop() at end of main.
-  // Spec: docs/AUDIO_DEMAND_SPEC.md sections 4 and 6.
-  auto demand_monitor = std::make_unique<audio::demand_monitor_t>();
-  if (!demand_monitor->start([](audio::demand_state_e state,
-                                std::uint8_t reason_code,
-                                const std::vector<audio::demand_session_t> &sessions) {
-        const auto active_count = std::count_if(
-          sessions.begin(), sessions.end(),
-          [](const auto &s) { return s.is_active; });
-        const char *state_name =
-          state == audio::demand_state_e::idle ? "IDLE" :
-          state == audio::demand_state_e::anticipating ? "ANTICIPATING" :
-          "ACTIVE";
-        BOOST_LOG(info) << "Larynx: state=" << state_name
-                        << " reason=0x" << std::hex << static_cast<int>(reason_code) << std::dec
-                        << " active_sessions=" << active_count
-                        << "/" << sessions.size();
+  // Vessel: start Larynx — the host-side WASAPI demand monitor. The monitor
+  // must outlive the main loop; RAII via unique_ptr handles shutdown stop()
+  // at end of main. Skip startup entirely if the operator has disabled the
+  // demand bridge in config (spec §8.1).
+  std::unique_ptr<audio::demand_monitor_t> demand_monitor;
+  if (!config::audio.demand_bridge_enabled) {
+    BOOST_LOG(info) << "Larynx: demand bridge disabled by config; skipping startup"sv;
+  } else {
+    demand_monitor = std::make_unique<audio::demand_monitor_t>();
+    audio::demand_monitor_config_t monitor_config;
+    using filter_mode_e = audio::demand_monitor_config_t::filter_mode_e;
+    if (config::audio.demand_bridge_filter_mode == "whitelist") {
+      monitor_config.filter_mode = filter_mode_e::whitelist;
+    } else if (config::audio.demand_bridge_filter_mode == "blacklist") {
+      monitor_config.filter_mode = filter_mode_e::blacklist;
+    } else {
+      monitor_config.filter_mode = filter_mode_e::none;
+    }
+    monitor_config.filter = config::audio.demand_bridge_filter;
+    BOOST_LOG(info) << "Larynx: filter_mode=" << config::audio.demand_bridge_filter_mode
+                    << " filter_size=" << monitor_config.filter.size();
 
-        // Push the new state into the broadcast layer. The next iteration
-        // of controlBroadcastThread emits MIC_DEMAND_* frames to all
-        // connected client sessions. Reason code is now sourced from
-        // Larynx's per-process transition tracking (cold-start 0x01 vs
-        // additive 0x02) rather than computed downstream.
-        const std::uint8_t proc_count = static_cast<std::uint8_t>(
-          std::min<std::size_t>(active_count, 255));
-        stream::broadcast_demand_state_change(state, reason_code, proc_count);
-      })) {
-    BOOST_LOG(warning) << "Larynx: demand monitor failed to start; demand bridge unavailable this session"sv;
-    demand_monitor.reset();
+    auto callback = [](audio::demand_state_e state,
+                        std::uint8_t reason_code,
+                        const std::vector<audio::demand_session_t> &sessions) {
+      const auto active_count = std::count_if(
+        sessions.begin(), sessions.end(),
+        [](const auto &s) { return s.is_active; });
+      const char *state_name =
+        state == audio::demand_state_e::idle ? "IDLE" :
+        state == audio::demand_state_e::anticipating ? "ANTICIPATING" :
+        "ACTIVE";
+      BOOST_LOG(info) << "Larynx: state=" << state_name
+                      << " reason=0x" << std::hex << static_cast<int>(reason_code) << std::dec
+                      << " active_sessions=" << active_count
+                      << "/" << sessions.size();
+
+      // Push the new state into the broadcast layer. The next iteration
+      // of controlBroadcastThread emits MIC_DEMAND_* frames to all
+      // connected client sessions. Reason code is sourced from Larynx's
+      // per-process transition tracking (cold-start 0x01 vs additive 0x02).
+      const std::uint8_t proc_count = static_cast<std::uint8_t>(
+        std::min<std::size_t>(active_count, 255));
+      stream::broadcast_demand_state_change(state, reason_code, proc_count);
+    };
+
+    if (!demand_monitor->start(std::move(callback), std::move(monitor_config))) {
+      BOOST_LOG(warning) << "Larynx: demand monitor failed to start; demand bridge unavailable this session"sv;
+      demand_monitor.reset();
+    }
   }
 
 #ifdef _WIN32
