@@ -53,31 +53,42 @@ export default {
 </script>
 
 <style>
+/* Vessel: Specter Point portal-register navbar.
+ * Solid black surface, hairline bottom border, red accent on active and hover.
+ * Phase 1.4 follow-up will rebuild the sidebar to the 260px sticky pattern;
+ * this PR just retones the existing horizontal navbar so it stops looking
+ * like a Sunshine fork in pajamas.
+ */
 .navbar-background {
-  background-color: #ffc400
+  background-color: var(--bg-1);
+  border-bottom: 1px solid var(--bs-border-color);
 }
 
 .header .nav-link {
-  color: rgba(0, 0, 0, .65) !important;
+  color: var(--fg-3) !important;
+  font-family: var(--font-heading);
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-size: 13px;
 }
 
 .header .nav-link.active {
-  color: rgb(0, 0, 0) !important;
-  font-weight: 500;
+  color: var(--sp-red) !important;
+  font-weight: 600;
 }
 
 .header .nav-link:hover {
-  color: rgb(0, 0, 0) !important;
-  font-weight: 500;
+  color: var(--sp-red) !important;
 }
 
 .header .navbar-toggler {
-  color: rgba(var(--bs-dark-rgb), .65) !important;
-  border: var(--bs-border-width) solid rgba(var(--bs-dark-rgb), 0.15) !important;
+  color: var(--fg-3) !important;
+  border: 1px solid var(--bs-border-color) !important;
 }
 
 .header .navbar-toggler-icon {
-  --bs-navbar-toggler-icon-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%2833, 37, 41, 0.75%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
+  --bs-navbar-toggler-icon-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='rgba%28213, 213, 213, 0.85%29' stroke-linecap='round' stroke-miterlimit='10' stroke-width='2' d='M4 7h22M4 15h22M4 23h22'/%3e%3c/svg%3e") !important;
 }
 
 .form-control::placeholder {
