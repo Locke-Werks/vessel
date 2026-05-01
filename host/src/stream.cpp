@@ -971,7 +971,17 @@ namespace stream {
     // the broadcast layer last cared.
     std::chrono::steady_clock::time_point _demand_active_since {};
     std::chrono::steady_clock::time_point _last_heartbeat_at {};
-    constexpr auto HEARTBEAT_PERIOD = std::chrono::milliseconds {5000};
+
+    // Heartbeat period. Sourced from config::audio.demand_bridge_heartbeat_ms
+    // on first read (lazy — config is loaded before broadcast_demand_state_change
+    // can fire from Larynx). Spec §8.1 default is 5000ms; the config layer
+    // clamps to a sane range before we see it.
+    std::chrono::milliseconds heartbeat_period() {
+      static const auto period = std::chrono::milliseconds {
+        config::audio.demand_bridge_heartbeat_ms
+      };
+      return period;
+    }
   }  // namespace
 
   void broadcast_demand_state_change(::audio::demand_state_e state,
@@ -1080,7 +1090,7 @@ namespace stream {
     if (current_state == ::audio::demand_state_e::idle) return;
 
     auto now = std::chrono::steady_clock::now();
-    if (now - last < HEARTBEAT_PERIOD) return;
+    if (now - last < heartbeat_period()) return;
 
     auto active_for = std::chrono::duration_cast<std::chrono::milliseconds>(now - active_since).count();
     auto active_for_clamped = static_cast<std::uint32_t>(

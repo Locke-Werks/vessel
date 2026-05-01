@@ -168,6 +168,10 @@ namespace config {
     // Lowercase basenames (e.g. "teams.exe", "zoom.exe"). Matched
     // case-insensitive against the captured process image name.
     std::vector<std::string> demand_bridge_filter;
+    // Heartbeat interval in milliseconds. Spec §8.1 default 5000.
+    // Lower values let the client detect host crashes faster but cost
+    // a tiny bit more network traffic.
+    int demand_bridge_heartbeat_ms;
   };
 
   constexpr int ENCRYPTION_MODE_NEVER = 0;  // Never use video encryption, even if the client supports it

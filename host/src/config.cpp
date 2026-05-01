@@ -527,6 +527,7 @@ namespace config {
     true,  // demand_bridge_enabled — Vessel default; spec §8.1
     "none",  // demand_bridge_filter_mode
     {},  // demand_bridge_filter
+    5000,  // demand_bridge_heartbeat_ms
   };
 
   stream_t stream {
@@ -1238,6 +1239,11 @@ namespace config {
     string_restricted_f(vars, "demand_bridge_filter_mode", audio.demand_bridge_filter_mode,
                         {"none"sv, "whitelist"sv, "blacklist"sv});
     list_string_f(vars, "demand_bridge_filter", audio.demand_bridge_filter);
+    // Spec §8.1: keep the floor sane so misconfiguration can't flood the
+    // control channel; ceiling is one minute, beyond which heartbeat-miss
+    // detection becomes useless on the client side.
+    int_between_f(vars, "demand_bridge_heartbeat_ms", audio.demand_bridge_heartbeat_ms,
+                  {500, 60000});
 
     string_restricted_f(vars, "origin_web_ui_allowed", nvhttp.origin_web_ui_allowed, {"pc"sv, "lan"sv, "wan"sv});
 
