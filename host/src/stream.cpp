@@ -160,55 +160,14 @@ namespace stream {
     std::uint32_t ec;
   };
 
-  struct control_rumble_t {
-    control_header_v2 header;
-
-    std::uint32_t useless;
-
-    std::uint16_t id;
-    std::uint16_t lowfreq;
-    std::uint16_t highfreq;
-  };
-
-  struct control_rumble_triggers_t {
-    control_header_v2 header;
-
-    std::uint16_t id;
-    std::uint16_t left;
-    std::uint16_t right;
-  };
-
-  struct control_set_motion_event_t {
-    control_header_v2 header;
-
-    std::uint16_t id;
-    std::uint16_t reportrate;
-    std::uint8_t type;
-  };
-
-  struct control_set_rgb_led_t {
-    control_header_v2 header;
-
-    std::uint16_t id;
-    std::uint8_t r;
-    std::uint8_t g;
-    std::uint8_t b;
-  };
-
-  struct control_adaptive_triggers_t {
-    control_header_v2 header;
-
-    std::uint16_t id;
-    /**
-     * 0x04 - Right trigger
-     * 0x08 - Left trigger
-     */
-    std::uint8_t event_flags;
-    std::uint8_t type_left;
-    std::uint8_t type_right;
-    std::uint8_t left[DS_EFFECT_PAYLOAD_SIZE];
-    std::uint8_t right[DS_EFFECT_PAYLOAD_SIZE];
-  };
+  // Vessel: control_rumble_t, control_rumble_triggers_t,
+  // control_set_motion_event_t, control_set_rgb_led_t, and
+  // control_adaptive_triggers_t structs were removed when their
+  // gamepad_feedback send paths were stripped (Phase 1.3 strip 6).
+  // Their opcodes (IDX_RUMBLE_DATA, IDX_RUMBLE_TRIGGER_DATA,
+  // IDX_SET_MOTION_EVENT, IDX_SET_RGB_LED, IDX_SET_ADAPTIVE_TRIGGERS)
+  // remain as deprecated entries in the protocol packetTypes table to
+  // preserve wire-format compatibility with stock Moonlight clients.
 
   struct control_hdr_mode_t {
     control_header_v2 header;

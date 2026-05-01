@@ -278,22 +278,6 @@ namespace input {
       << "--end unicode packet--"sv;
   }
 
-  void print(PNV_MULTI_CONTROLLER_PACKET packet) {
-    // Moonlight spams controller packet even when not necessary
-    BOOST_LOG(verbose)
-      << "--begin controller packet--"sv << std::endl
-      << "controllerNumber ["sv << packet->controllerNumber << ']' << std::endl
-      << "activeGamepadMask ["sv << util::hex(packet->activeGamepadMask).to_string_view() << ']' << std::endl
-      << "buttonFlags ["sv << util::hex((uint32_t) packet->buttonFlags | (packet->buttonFlags2 << 16)).to_string_view() << ']' << std::endl
-      << "leftTrigger ["sv << util::hex(packet->leftTrigger).to_string_view() << ']' << std::endl
-      << "rightTrigger ["sv << util::hex(packet->rightTrigger).to_string_view() << ']' << std::endl
-      << "leftStickX ["sv << packet->leftStickX << ']' << std::endl
-      << "leftStickY ["sv << packet->leftStickY << ']' << std::endl
-      << "rightStickX ["sv << packet->rightStickX << ']' << std::endl
-      << "rightStickY ["sv << packet->rightStickY << ']' << std::endl
-      << "--end controller packet--"sv;
-  }
-
   /**
    * @brief Prints a touch packet.
    * @param packet The touch packet.
@@ -330,48 +314,6 @@ namespace input {
       << "rotation ["sv << (uint32_t) packet->rotation << ']' << std::endl
       << "tilt ["sv << (uint32_t) packet->tilt << ']' << std::endl
       << "--end pen packet--"sv;
-  }
-
-  /**
-   * @brief Prints a controller arrival packet.
-   * @param packet The controller arrival packet.
-   */
-  void print(PSS_CONTROLLER_ARRIVAL_PACKET packet) {
-    BOOST_LOG(debug)
-      << "--begin controller arrival packet--"sv << std::endl
-      << "controllerNumber ["sv << (uint32_t) packet->controllerNumber << ']' << std::endl
-      << "type ["sv << util::hex(packet->type).to_string_view() << ']' << std::endl
-      << "capabilities ["sv << util::hex(packet->capabilities).to_string_view() << ']' << std::endl
-      << "supportedButtonFlags ["sv << util::hex(packet->supportedButtonFlags).to_string_view() << ']' << std::endl
-      << "--end controller arrival packet--"sv;
-  }
-
-  /**
-   * @brief Prints a controller motion packet.
-   * @param packet The controller motion packet.
-   */
-  void print(PSS_CONTROLLER_MOTION_PACKET packet) {
-    BOOST_LOG(verbose)
-      << "--begin controller motion packet--"sv << std::endl
-      << "controllerNumber ["sv << util::hex(packet->controllerNumber).to_string_view() << ']' << std::endl
-      << "motionType ["sv << util::hex(packet->motionType).to_string_view() << ']' << std::endl
-      << "x ["sv << from_netfloat(packet->x) << ']' << std::endl
-      << "y ["sv << from_netfloat(packet->y) << ']' << std::endl
-      << "z ["sv << from_netfloat(packet->z) << ']' << std::endl
-      << "--end controller motion packet--"sv;
-  }
-
-  /**
-   * @brief Prints a controller battery packet.
-   * @param packet The controller battery packet.
-   */
-  void print(PSS_CONTROLLER_BATTERY_PACKET packet) {
-    BOOST_LOG(verbose)
-      << "--begin controller battery packet--"sv << std::endl
-      << "controllerNumber ["sv << util::hex(packet->controllerNumber).to_string_view() << ']' << std::endl
-      << "batteryState ["sv << util::hex(packet->batteryState).to_string_view() << ']' << std::endl
-      << "batteryPercentage ["sv << util::hex(packet->batteryPercentage).to_string_view() << ']' << std::endl
-      << "--end controller battery packet--"sv;
   }
 
   void print(void *payload) {
