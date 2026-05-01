@@ -30,8 +30,7 @@
 #include <thread>
 #include <unordered_map>
 
-#include <boost/log/trivial.hpp>
-#define BOOST_LOG(severity) BOOST_LOG_TRIVIAL(severity)
+#include "src/logging.h"
 
 #include "demand_monitor.h"
 

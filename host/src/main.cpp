@@ -9,6 +9,7 @@
 #include <iostream>
 
 // local includes
+#include "audio/demand_monitor.h"
 #include "confighttp.h"
 #include "display_device.h"
 #include "entry_handler.h"
@@ -430,6 +431,33 @@ int main(int argc, char *argv[]) {
   std::thread httpThread {nvhttp::start};
   std::thread configThread {confighttp::start};
   std::thread rtspThread {rtsp_stream::start};
+
+  // Vessel: start Larynx — the host-side WASAPI demand monitor.
+  // For now the callback only logs state transitions. The follow-up PR
+  // wires it to stream::send_mic_demand_* by iterating connected
+  // sessions. The monitor must outlive the main loop; RAII via
+  // unique_ptr handles shutdown stop() at end of main.
+  // Spec: docs/AUDIO_DEMAND_SPEC.md sections 4 and 6.
+  auto demand_monitor = std::make_unique<audio::demand_monitor_t>();
+  if (!demand_monitor->start([](audio::demand_state_e state,
+                                const std::vector<audio::demand_session_t> &sessions) {
+        const char *state_name =
+          state == audio::demand_state_e::idle ? "IDLE" :
+          state == audio::demand_state_e::anticipating ? "ANTICIPATING" :
+          "ACTIVE";
+        BOOST_LOG(info) << "Larynx: state=" << state_name
+                        << " active_sessions=" << std::count_if(
+                             sessions.begin(), sessions.end(),
+                             [](const auto &s) { return s.is_active; })
+                        << "/" << sessions.size();
+        // TODO: enumerate connected stream sessions and call
+        //   stream::send_mic_demand_start / send_mic_demand_stop
+        //   per the host-side state machine in AUDIO_DEMAND_SPEC.md §4.
+        //   Lands in a follow-up PR.
+      })) {
+    BOOST_LOG(warning) << "Larynx: demand monitor failed to start; demand bridge unavailable this session"sv;
+    demand_monitor.reset();
+  }
 
 #ifdef _WIN32
   // If we're using the default port and GameStream is enabled, warn the user
