@@ -919,6 +919,15 @@ namespace stream {
     std::mutex _demand_mutex;
     demand_cache_t _demand_current;
     demand_cache_t _demand_last_emitted;
+
+    // Heartbeat tracking. The demand bridge sends one
+    // MIC_DEMAND_HEARTBEAT every 5 sec while in ANTICIPATING / ACTIVE
+    // (spec §4.5). Latched on the first ANTICIPATING transition so the
+    // active_for_ms field reports duration since demand began, not since
+    // the broadcast layer last cared.
+    std::chrono::steady_clock::time_point _demand_active_since {};
+    std::chrono::steady_clock::time_point _last_heartbeat_at {};
+    constexpr auto HEARTBEAT_PERIOD = std::chrono::milliseconds {5000};
   }  // namespace
 
   void broadcast_demand_state_change(::audio::demand_state_e state,
@@ -952,6 +961,20 @@ namespace stream {
       return;
     }
 
+    // Latch / clear the demand-active timestamp for heartbeat duration
+    // reporting. Spec §3.1 MIC_DEMAND_HEARTBEAT.active_for_ms is "the
+    // duration the current demand has been active" - so on the
+    // idle -> anticipating edge we stamp now, and on
+    // anticipating -> idle we leave it stale (zero) until the next demand.
+    {
+      std::lock_guard<std::mutex> lock(_demand_mutex);
+      if (last.state == ::audio::demand_state_e::idle &&
+          current.state != ::audio::demand_state_e::idle) {
+        _demand_active_since = std::chrono::steady_clock::now();
+        _last_heartbeat_at = _demand_active_since;
+      }
+    }
+
     int session_count = 0;
     int sent_count = 0;
     for (auto *session : *server->_sessions) {
@@ -978,6 +1001,47 @@ namespace stream {
       BOOST_LOG(info) << "Larynx: emitted MIC_DEMAND_" << name
                       << " to " << sent_count << "/" << session_count
                       << " sessions";
+    }
+  }
+
+  // Forward declaration: send_mic_demand_heartbeat is defined below in the
+  // sender block; emit_demand_heartbeat_if_due here calls it.
+  int send_mic_demand_heartbeat(session_t *session, std::uint32_t active_for_ms);
+
+  /**
+   * Called from controlBroadcastThread under the _sessions lock. Emits a
+   * MIC_DEMAND_HEARTBEAT to every connected session if the demand bridge
+   * is active and HEARTBEAT_PERIOD has elapsed since the last heartbeat.
+   * Spec §4.5 + §3.1 MIC_DEMAND_HEARTBEAT.
+   */
+  static void emit_demand_heartbeat_if_due(control_server_t *server) {
+    std::chrono::steady_clock::time_point active_since;
+    std::chrono::steady_clock::time_point last;
+    ::audio::demand_state_e state;
+    {
+      std::lock_guard<std::mutex> lock(_demand_mutex);
+      state = _demand_last_emitted.state;
+      active_since = _demand_active_since;
+      last = _last_heartbeat_at;
+    }
+
+    if (state == ::audio::demand_state_e::idle) return;
+
+    auto now = std::chrono::steady_clock::now();
+    if (now - last < HEARTBEAT_PERIOD) return;
+
+    auto active_for = std::chrono::duration_cast<std::chrono::milliseconds>(now - active_since).count();
+    auto active_for_clamped = static_cast<std::uint32_t>(
+      std::min<std::int64_t>(active_for, std::numeric_limits<std::uint32_t>::max()));
+
+    {
+      std::lock_guard<std::mutex> lock(_demand_mutex);
+      _last_heartbeat_at = now;
+    }
+
+    for (auto *session : *server->_sessions) {
+      if (!session->control.peer) continue;
+      send_mic_demand_heartbeat(session, active_for_clamped);
     }
   }
 
@@ -1273,6 +1337,13 @@ namespace stream {
         // iteration. Held under the _sessions lock so the session list is
         // stable for the duration of the broadcast.
         emit_demand_change_to_sessions(server);
+
+        // Vessel: emit a MIC_DEMAND_HEARTBEAT every HEARTBEAT_PERIOD while
+        // the demand bridge is active (spec §4.5). controlBroadcastThread
+        // runs at ~150 ms cadence, so the heartbeat lands within ±150 ms
+        // of the spec interval, which is well inside the client's 3-miss
+        // tolerance window (15 sec).
+        emit_demand_heartbeat_if_due(server);
       }
 
       // Don't break until any pending sessions either expire or connect
