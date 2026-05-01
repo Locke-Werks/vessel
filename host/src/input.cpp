@@ -37,7 +37,6 @@ using namespace std::literals;
 
 namespace input {
 
-  constexpr auto MAX_GAMEPADS = std::min((std::size_t) platf::MAX_GAMEPADS, sizeof(std::int16_t) * 8);
 #define DISABLE_LEFT_BUTTON_DELAY ((thread_pool_util::ThreadPool::task_id_t) 0x01)
 #define ENABLE_LEFT_BUTTON_DELAY nullptr
 
@@ -50,12 +49,6 @@ namespace input {
   constexpr auto VKEY_MENU = 0x12;
   constexpr auto VKEY_LMENU = 0xA4;
   constexpr auto VKEY_RMENU = 0xA5;
-
-  enum class button_state_e {
-    NONE,  ///< No button state
-    DOWN,  ///< Button is down
-    UP  ///< Button is up
-  };
 
   template<std::size_t N>
   int alloc_id(std::bitset<N> &gamepad_mask) {
@@ -113,44 +106,6 @@ namespace input {
   static std::array<std::uint8_t, 5> mouse_press {};
 
   static platf::input_t platf_input;
-  static std::bitset<platf::MAX_GAMEPADS> gamepadMask {};
-
-  void free_gamepad(platf::input_t &platf_input, int id) {
-    platf::gamepad_update(platf_input, id, platf::gamepad_state_t {});
-    platf::free_gamepad(platf_input, id);
-
-    free_id(gamepadMask, id);
-  }
-
-  struct gamepad_t {
-    gamepad_t():
-        gamepad_state {},
-        back_timeout_id {},
-        id {-1},
-        back_button_state {button_state_e::NONE} {
-    }
-
-    ~gamepad_t() {
-      if (id >= 0) {
-        task_pool.push([id = this->id]() {
-          free_gamepad(platf_input, id);
-        });
-      }
-    }
-
-    platf::gamepad_state_t gamepad_state;
-
-    thread_pool_util::ThreadPool::task_id_t back_timeout_id;
-
-    int id;
-
-    // When emulating the HOME button, we may need to artificially release the back button.
-    // Afterwards, the gamepad state on sunshine won't match the state on Moonlight.
-    // To prevent Sunshine from sending erroneous input data to the active application,
-    // Sunshine forces the button to be in a specific state until the gamepad state matches that of
-    // Moonlight once more.
-    button_state_e back_button_state;
-  };
 
   struct input_t {
     enum shortkey_e {
@@ -160,15 +115,12 @@ namespace input {
       SHORTCUT = CTRL | ALT | SHIFT  ///< Shortcut combination
     };
 
-    input_t(
-      safe::mail_raw_t::event_t<input::touch_port_t> touch_port_event,
-      platf::feedback_queue_t feedback_queue
+    explicit input_t(
+      safe::mail_raw_t::event_t<input::touch_port_t> touch_port_event
     ):
         shortcutFlags {},
-        gamepads(MAX_GAMEPADS),
         client_context {platf::allocate_client_input_context(platf_input)},
         touch_port_event {std::move(touch_port_event)},
-        feedback_queue {std::move(feedback_queue)},
         mouse_left_button_timeout {},
         touch_port {{0, 0, 0, 0}, 0, 0, 1.0f},
         accumulated_vscroll_delta {},
@@ -178,11 +130,9 @@ namespace input {
     // Keep track of alt+ctrl+shift key combo
     int shortcutFlags;
 
-    std::vector<gamepad_t> gamepads;
     std::unique_ptr<platf::client_input_t> client_context;
 
     safe::mail_raw_t::event_t<input::touch_port_t> touch_port_event;
-    platf::feedback_queue_t feedback_queue;
 
     std::list<std::vector<uint8_t>> input_queue;
     std::mutex input_queue_lock;
@@ -745,41 +695,6 @@ namespace input {
    * @param input The input context pointer.
    * @param packet The controller arrival packet.
    */
-  void passthrough(std::shared_ptr<input_t> &input, PSS_CONTROLLER_ARRIVAL_PACKET packet) {
-    if (!config::input.controller) {
-      return;
-    }
-
-    if (packet->controllerNumber < 0 || packet->controllerNumber >= input->gamepads.size()) {
-      BOOST_LOG(warning) << "ControllerNumber out of range ["sv << packet->controllerNumber << ']';
-      return;
-    }
-
-    if (input->gamepads[packet->controllerNumber].id >= 0) {
-      BOOST_LOG(warning) << "ControllerNumber already allocated ["sv << packet->controllerNumber << ']';
-      return;
-    }
-
-    platf::gamepad_arrival_t arrival {
-      packet->type,
-      util::endian::little(packet->capabilities),
-      util::endian::little(packet->supportedButtonFlags),
-    };
-
-    auto id = alloc_id(gamepadMask);
-    if (id < 0) {
-      return;
-    }
-
-    // Allocate a new gamepad
-    if (platf::alloc_gamepad(platf_input, {id, packet->controllerNumber}, arrival, input->feedback_queue)) {
-      free_id(gamepadMask, id);
-      return;
-    }
-
-    input->gamepads[packet->controllerNumber].id = id;
-  }
-
   /**
    * @brief Called to pass a touch message to the platform backend.
    * @param input The input context pointer.
@@ -894,188 +809,6 @@ namespace input {
     platf::pen_update(input->client_context.get(), abs_port, pen);
   }
 
-  /**
-   * @brief Called to pass a controller touch message to the platform backend.
-   * @param input The input context pointer.
-   * @param packet The controller touch packet.
-   */
-  /**
-   * @brief Called to pass a controller motion message to the platform backend.
-   * @param input The input context pointer.
-   * @param packet The controller motion packet.
-   */
-  void passthrough(std::shared_ptr<input_t> &input, PSS_CONTROLLER_MOTION_PACKET packet) {
-    if (!config::input.controller) {
-      return;
-    }
-
-    if (packet->controllerNumber < 0 || packet->controllerNumber >= input->gamepads.size()) {
-      BOOST_LOG(warning) << "ControllerNumber out of range ["sv << packet->controllerNumber << ']';
-      return;
-    }
-
-    auto &gamepad = input->gamepads[packet->controllerNumber];
-    if (gamepad.id < 0) {
-      BOOST_LOG(warning) << "ControllerNumber ["sv << packet->controllerNumber << "] not allocated"sv;
-      return;
-    }
-
-    platf::gamepad_motion_t motion {
-      {gamepad.id, packet->controllerNumber},
-      packet->motionType,
-      from_netfloat(packet->x),
-      from_netfloat(packet->y),
-      from_netfloat(packet->z),
-    };
-
-    platf::gamepad_motion(platf_input, motion);
-  }
-
-  /**
-   * @brief Called to pass a controller battery message to the platform backend.
-   * @param input The input context pointer.
-   * @param packet The controller battery packet.
-   */
-  void passthrough(std::shared_ptr<input_t> &input, PSS_CONTROLLER_BATTERY_PACKET packet) {
-    if (!config::input.controller) {
-      return;
-    }
-
-    if (packet->controllerNumber < 0 || packet->controllerNumber >= input->gamepads.size()) {
-      BOOST_LOG(warning) << "ControllerNumber out of range ["sv << packet->controllerNumber << ']';
-      return;
-    }
-
-    auto &gamepad = input->gamepads[packet->controllerNumber];
-    if (gamepad.id < 0) {
-      BOOST_LOG(warning) << "ControllerNumber ["sv << packet->controllerNumber << "] not allocated"sv;
-      return;
-    }
-
-    platf::gamepad_battery_t battery {
-      {gamepad.id, packet->controllerNumber},
-      packet->batteryState,
-      packet->batteryPercentage
-    };
-
-    platf::gamepad_battery(platf_input, battery);
-  }
-
-  void passthrough(std::shared_ptr<input_t> &input, PNV_MULTI_CONTROLLER_PACKET packet) {
-    if (!config::input.controller) {
-      return;
-    }
-
-    if (packet->controllerNumber < 0 || packet->controllerNumber >= input->gamepads.size()) {
-      BOOST_LOG(warning) << "ControllerNumber out of range ["sv << packet->controllerNumber << ']';
-
-      return;
-    }
-
-    auto &gamepad = input->gamepads[packet->controllerNumber];
-
-    // If this is an event for a new gamepad, create the gamepad now. Ideally, the client would
-    // send a controller arrival instead of this but it's still supported for legacy clients.
-    if ((packet->activeGamepadMask & (1 << packet->controllerNumber)) && gamepad.id < 0) {
-      auto id = alloc_id(gamepadMask);
-      if (id < 0) {
-        return;
-      }
-
-      if (platf::alloc_gamepad(platf_input, {id, (uint8_t) packet->controllerNumber}, {}, input->feedback_queue)) {
-        free_id(gamepadMask, id);
-        return;
-      }
-
-      gamepad.id = id;
-    } else if (!(packet->activeGamepadMask & (1 << packet->controllerNumber)) && gamepad.id >= 0) {
-      // If this is the final event for a gamepad being removed, free the gamepad and return.
-      free_gamepad(platf_input, gamepad.id);
-      gamepad.id = -1;
-      return;
-    }
-
-    // If this gamepad has not been initialized, ignore it.
-    // This could happen when platf::alloc_gamepad fails
-    if (gamepad.id < 0) {
-      BOOST_LOG(warning) << "ControllerNumber ["sv << packet->controllerNumber << "] not allocated"sv;
-      return;
-    }
-
-    std::uint16_t bf = packet->buttonFlags;
-    std::uint32_t bf2 = packet->buttonFlags2;
-    platf::gamepad_state_t gamepad_state {
-      bf | (bf2 << 16),
-      packet->leftTrigger,
-      packet->rightTrigger,
-      packet->leftStickX,
-      packet->leftStickY,
-      packet->rightStickX,
-      packet->rightStickY
-    };
-
-    auto bf_new = gamepad_state.buttonFlags;
-    switch (gamepad.back_button_state) {
-      case button_state_e::UP:
-        if (!(platf::BACK & bf_new)) {
-          gamepad.back_button_state = button_state_e::NONE;
-        }
-        gamepad_state.buttonFlags &= ~platf::BACK;
-        break;
-      case button_state_e::DOWN:
-        if (platf::BACK & bf_new) {
-          gamepad.back_button_state = button_state_e::NONE;
-        }
-        gamepad_state.buttonFlags |= platf::BACK;
-        break;
-      case button_state_e::NONE:
-        break;
-    }
-
-    bf = gamepad_state.buttonFlags ^ gamepad.gamepad_state.buttonFlags;
-    bf_new = gamepad_state.buttonFlags;
-
-    if (platf::BACK & bf) {
-      if (platf::BACK & bf_new) {
-        // Don't emulate home button if timeout < 0
-        if (config::input.back_button_timeout >= 0ms) {
-          auto f = [input, controller = packet->controllerNumber]() {
-            auto &gamepad = input->gamepads[controller];
-
-            auto &state = gamepad.gamepad_state;
-
-            // Force the back button up
-            gamepad.back_button_state = button_state_e::UP;
-            state.buttonFlags &= ~platf::BACK;
-            platf::gamepad_update(platf_input, gamepad.id, state);
-
-            // Press Home button
-            state.buttonFlags |= platf::HOME;
-            platf::gamepad_update(platf_input, gamepad.id, state);
-
-            // Sleep for a short time to allow the input to be detected
-            std::this_thread::sleep_for(std::chrono::milliseconds(100));
-
-            // Release Home button
-            state.buttonFlags &= ~platf::HOME;
-            platf::gamepad_update(platf_input, gamepad.id, state);
-
-            gamepad.back_timeout_id = nullptr;
-          };
-
-          gamepad.back_timeout_id = task_pool.pushDelayed(std::move(f), config::input.back_button_timeout).task_id;
-        }
-      } else if (gamepad.back_timeout_id) {
-        task_pool.cancel(gamepad.back_timeout_id);
-        gamepad.back_timeout_id = nullptr;
-      }
-    }
-
-    platf::gamepad_update(platf_input, gamepad.id, gamepad_state);
-
-    gamepad.gamepad_state = gamepad_state;
-  }
-
   enum class batch_result_e {
     batched,  ///< This entry was batched with the source entry
     not_batchable,  ///< Not eligible to batch but continue attempts to batch
@@ -1162,34 +895,6 @@ namespace input {
   }
 
   /**
-   * @brief Batch two controller state messages.
-   * @param dest The original packet to batch into.
-   * @param src A later packet to attempt to batch.
-   * @return The status of the batching operation.
-   */
-  batch_result_e batch(PNV_MULTI_CONTROLLER_PACKET dest, PNV_MULTI_CONTROLLER_PACKET src) {
-    // Do not allow batching if the active controllers change
-    if (dest->activeGamepadMask != src->activeGamepadMask) {
-      return batch_result_e::terminate_batch;
-    }
-
-    // We can only batch entries for the same controller, but allow batching attempts to continue
-    // in case we have more packets for this controller later in the queue.
-    if (dest->controllerNumber != src->controllerNumber) {
-      return batch_result_e::not_batchable;
-    }
-
-    // Do not allow batching if the button state changes on this controller
-    if (dest->buttonFlags != src->buttonFlags || dest->buttonFlags2 != src->buttonFlags2) {
-      return batch_result_e::terminate_batch;
-    }
-
-    // Take the latest state
-    *dest = *src;
-    return batch_result_e::batched;
-  }
-
-  /**
    * @brief Batch two touch messages.
    * @param dest The original packet to batch into.
    * @param src A later packet to attempt to batch.
@@ -1249,35 +954,6 @@ namespace input {
     // Do not batch beyond tool changes
     if (dest->toolType != src->toolType) {
       return batch_result_e::terminate_batch;
-    }
-
-    // Take the latest state
-    *dest = *src;
-    return batch_result_e::batched;
-  }
-
-  /**
-   * @brief Batch two controller touch messages.
-   * @param dest The original packet to batch into.
-   * @param src A later packet to attempt to batch.
-   * @return The status of the batching operation.
-   */
-  /**
-   * @brief Batch two controller motion messages.
-   * @param dest The original packet to batch into.
-   * @param src A later packet to attempt to batch.
-   * @return The status of the batching operation.
-   */
-  batch_result_e batch(PSS_CONTROLLER_MOTION_PACKET dest, PSS_CONTROLLER_MOTION_PACKET src) {
-    // We can only batch entries for the same controller, but allow batching attempts to continue
-    // in case we have more packets for this controller later in the queue.
-    if (dest->controllerNumber != src->controllerNumber) {
-      return batch_result_e::not_batchable;
-    }
-
-    // Batched events must be the same sensor
-    if (dest->motionType != src->motionType) {
-      return batch_result_e::not_batchable;
     }
 
     // Take the latest state
@@ -1498,21 +1174,9 @@ namespace input {
     return std::make_unique<deinit_t>();
   }
 
-  bool probe_gamepads() {
-    auto input = static_cast<platf::input_t *>(platf_input.get());
-    const auto gamepads = platf::supported_gamepads(input);
-    for (auto &gamepad : gamepads) {
-      if (gamepad.is_enabled && gamepad.name != "auto") {
-        return false;
-      }
-    }
-    return true;
-  }
-
   std::shared_ptr<input_t> alloc(safe::mail_t mail) {
     auto input = std::make_shared<input_t>(
-      mail->event<input::touch_port_t>(mail::touch_port),
-      mail->queue<platf::gamepad_feedback_msg_t>(mail::gamepad_feedback)
+      mail->event<input::touch_port_t>(mail::touch_port)
     );
 
     // Workaround to ensure new frames will be captured when a client connects

@@ -1,6 +1,6 @@
 /**
  * @file src/input.h
- * @brief Declarations for gamepad, keyboard, and mouse input handling.
+ * @brief Declarations for keyboard, mouse, touch, and pen input handling.
  */
 #pragma once
 
@@ -20,8 +20,6 @@ namespace input {
   void passthrough(std::shared_ptr<input_t> &input, std::vector<std::uint8_t> &&input_data, const crypto::PERM& permission);
 
   [[nodiscard]] std::unique_ptr<platf::deinit_t> init();
-
-  bool probe_gamepads();
 
   std::shared_ptr<input_t> alloc(safe::mail_t mail);
 
