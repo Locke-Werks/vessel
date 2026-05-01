@@ -422,6 +422,14 @@ namespace stream {
     safe::signal_t controlEnd;
 
     std::atomic<session::state_e> state;
+
+    // Vessel: most-recently-published demand state for this session.
+    // Used by the demand-broadcast loop to sync late-joining clients
+    // (initialized to idle; if the host's _demand_current is non-idle
+    // at the time the session connects, the next iteration of the
+    // broadcast loop will send the appropriate MIC_DEMAND_* frame to
+    // bring this session up to date).
+    ::audio::demand_state_e last_published_demand_state {::audio::demand_state_e::idle};
   };
 
   /**
@@ -918,7 +926,6 @@ namespace stream {
 
     std::mutex _demand_mutex;
     demand_cache_t _demand_current;
-    demand_cache_t _demand_last_emitted;
 
     // Heartbeat tracking. The demand bridge sends one
     // MIC_DEMAND_HEARTBEAT every 5 sec while in ANTICIPATING / ACTIVE
@@ -934,52 +941,43 @@ namespace stream {
                                      std::uint8_t reason_code,
                                      std::uint8_t proc_count) {
     std::lock_guard<std::mutex> lock(_demand_mutex);
+    const auto was_idle = (_demand_current.state == ::audio::demand_state_e::idle);
     _demand_current = {state, reason_code, proc_count};
+
+    // Stamp the demand-active timestamp on the idle -> non-idle edge.
+    // Spec §3.1 MIC_DEMAND_HEARTBEAT.active_for_ms is "the duration the
+    // current demand has been active" - so this is the moment to start
+    // counting. On non-idle -> idle we leave the stamp stale; the
+    // heartbeat path checks state first.
+    if (was_idle && state != ::audio::demand_state_e::idle) {
+      _demand_active_since = std::chrono::steady_clock::now();
+      _last_heartbeat_at = _demand_active_since;
+    }
   }
 
   /**
-   * Called from controlBroadcastThread under the _sessions lock. If the
-   * demand cache differs from what was last emitted, iterates sessions
-   * and sends the appropriate MIC_DEMAND_* frame to each connected peer.
+   * Called from controlBroadcastThread under the _sessions lock. For each
+   * connected session, compares the session's last_published_demand_state
+   * against the global _demand_current and sends the appropriate
+   * MIC_DEMAND_* frame to bring it up to date. Per-session tracking handles
+   * late joiners cleanly: a client connecting mid-demand gets the START
+   * frame on the next iteration without the host having to detect "is
+   * this a new session" explicitly.
    */
   static void emit_demand_change_to_sessions(control_server_t *server) {
     demand_cache_t current;
-    demand_cache_t last;
     {
       std::lock_guard<std::mutex> lock(_demand_mutex);
       current = _demand_current;
-      last = _demand_last_emitted;
-      // Optimistically commit — if the send fails for some sessions we
-      // log it but don't retry; clients reconcile via heartbeat-miss
-      // (spec §6.2). The next transition re-broadcasts.
-      _demand_last_emitted = current;
     }
 
-    if (current.state == last.state &&
-        current.reason_code == last.reason_code &&
-        current.proc_count == last.proc_count) {
-      return;
-    }
-
-    // Latch / clear the demand-active timestamp for heartbeat duration
-    // reporting. Spec §3.1 MIC_DEMAND_HEARTBEAT.active_for_ms is "the
-    // duration the current demand has been active" - so on the
-    // idle -> anticipating edge we stamp now, and on
-    // anticipating -> idle we leave it stale (zero) until the next demand.
-    {
-      std::lock_guard<std::mutex> lock(_demand_mutex);
-      if (last.state == ::audio::demand_state_e::idle &&
-          current.state != ::audio::demand_state_e::idle) {
-        _demand_active_since = std::chrono::steady_clock::now();
-        _last_heartbeat_at = _demand_active_since;
-      }
-    }
-
-    int session_count = 0;
-    int sent_count = 0;
+    int sync_attempted = 0;
+    int sync_succeeded = 0;
     for (auto *session : *server->_sessions) {
       if (!session->control.peer) continue;
-      ++session_count;
+      if (session->last_published_demand_state == current.state) continue;
+
+      ++sync_attempted;
 
       int rc = -1;
       if (current.state == ::audio::demand_state_e::idle) {
@@ -990,16 +988,24 @@ namespace stream {
         // arrives and is not transmitted as a separate frame.
         rc = send_mic_demand_start(session, current.reason_code, current.proc_count);
       }
-      if (rc == 0) ++sent_count;
+
+      if (rc == 0) {
+        // Optimistically commit — if the send fails for some sessions we
+        // log it but don't retry; clients reconcile via heartbeat-miss
+        // (spec §6.2). On the next state transition or heartbeat tick,
+        // the per-session cache stays stale and we'll try again.
+        session->last_published_demand_state = current.state;
+        ++sync_succeeded;
+      }
     }
 
-    if (session_count > 0) {
+    if (sync_attempted > 0) {
       const char *name =
         current.state == ::audio::demand_state_e::idle ? "STOP" :
         current.state == ::audio::demand_state_e::anticipating ? "START" :
         "START(active)";
-      BOOST_LOG(info) << "Larynx: emitted MIC_DEMAND_" << name
-                      << " to " << sent_count << "/" << session_count
+      BOOST_LOG(info) << "Larynx: synced MIC_DEMAND_" << name
+                      << " to " << sync_succeeded << "/" << sync_attempted
                       << " sessions";
     }
   }
@@ -1017,15 +1023,15 @@ namespace stream {
   static void emit_demand_heartbeat_if_due(control_server_t *server) {
     std::chrono::steady_clock::time_point active_since;
     std::chrono::steady_clock::time_point last;
-    ::audio::demand_state_e state;
+    ::audio::demand_state_e current_state;
     {
       std::lock_guard<std::mutex> lock(_demand_mutex);
-      state = _demand_last_emitted.state;
+      current_state = _demand_current.state;
       active_since = _demand_active_since;
       last = _last_heartbeat_at;
     }
 
-    if (state == ::audio::demand_state_e::idle) return;
+    if (current_state == ::audio::demand_state_e::idle) return;
 
     auto now = std::chrono::steady_clock::now();
     if (now - last < HEARTBEAT_PERIOD) return;
@@ -1039,8 +1045,13 @@ namespace stream {
       _last_heartbeat_at = now;
     }
 
+    // Only send heartbeats to sessions that have already received the
+    // current MIC_DEMAND_START. Sessions still on idle haven't been
+    // synced (peer not yet connected, or just joined) — they will get
+    // their START on the next iteration of emit_demand_change_to_sessions.
     for (auto *session : *server->_sessions) {
       if (!session->control.peer) continue;
+      if (session->last_published_demand_state == ::audio::demand_state_e::idle) continue;
       send_mic_demand_heartbeat(session, active_for_clamped);
     }
   }
