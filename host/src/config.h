@@ -198,9 +198,7 @@ namespace config {
     std::chrono::duration<double> key_repeat_period;
 
     std::string gamepad;
-    bool ds4_back_as_touchpad_click;
     bool motion_as_ds4;
-    bool touchpad_as_ds4;
     bool ds5_inputtino_randomize_mac;
 
     bool keyboard;

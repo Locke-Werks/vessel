@@ -347,22 +347,6 @@ namespace input {
   }
 
   /**
-   * @brief Prints a controller touch packet.
-   * @param packet The controller touch packet.
-   */
-  void print(PSS_CONTROLLER_TOUCH_PACKET packet) {
-    BOOST_LOG(debug)
-      << "--begin controller touch packet--"sv << std::endl
-      << "controllerNumber ["sv << (uint32_t) packet->controllerNumber << ']' << std::endl
-      << "eventType ["sv << util::hex(packet->eventType).to_string_view() << ']' << std::endl
-      << "pointerId ["sv << util::hex(packet->pointerId).to_string_view() << ']' << std::endl
-      << "x ["sv << from_netfloat(packet->x) << ']' << std::endl
-      << "y ["sv << from_netfloat(packet->y) << ']' << std::endl
-      << "pressure ["sv << from_netfloat(packet->pressure) << ']' << std::endl
-      << "--end controller touch packet--"sv;
-  }
-
-  /**
    * @brief Prints a controller motion packet.
    * @param packet The controller motion packet.
    */
@@ -428,9 +412,6 @@ namespace input {
         break;
       case SS_CONTROLLER_ARRIVAL_MAGIC:
         print((PSS_CONTROLLER_ARRIVAL_PACKET) payload);
-        break;
-      case SS_CONTROLLER_TOUCH_MAGIC:
-        print((PSS_CONTROLLER_TOUCH_PACKET) payload);
         break;
       case SS_CONTROLLER_MOTION_MAGIC:
         print((PSS_CONTROLLER_MOTION_PACKET) payload);
@@ -988,34 +969,6 @@ namespace input {
    * @param input The input context pointer.
    * @param packet The controller touch packet.
    */
-  void passthrough(std::shared_ptr<input_t> &input, PSS_CONTROLLER_TOUCH_PACKET packet) {
-    if (!config::input.controller) {
-      return;
-    }
-
-    if (packet->controllerNumber < 0 || packet->controllerNumber >= input->gamepads.size()) {
-      BOOST_LOG(warning) << "ControllerNumber out of range ["sv << packet->controllerNumber << ']';
-      return;
-    }
-
-    auto &gamepad = input->gamepads[packet->controllerNumber];
-    if (gamepad.id < 0) {
-      BOOST_LOG(warning) << "ControllerNumber ["sv << packet->controllerNumber << "] not allocated"sv;
-      return;
-    }
-
-    platf::gamepad_touch_t touch {
-      {gamepad.id, packet->controllerNumber},
-      packet->eventType,
-      util::endian::little(packet->pointerId),
-      from_clamped_netfloat(packet->x, 0.0f, 1.0f),
-      from_clamped_netfloat(packet->y, 0.0f, 1.0f),
-      from_clamped_netfloat(packet->pressure, 0.0f, 1.0f),
-    };
-
-    platf::gamepad_touch(platf_input, touch);
-  }
-
   /**
    * @brief Called to pass a controller motion message to the platform backend.
    * @param input The input context pointer.
@@ -1379,40 +1332,6 @@ namespace input {
    * @param src A later packet to attempt to batch.
    * @return The status of the batching operation.
    */
-  batch_result_e batch(PSS_CONTROLLER_TOUCH_PACKET dest, PSS_CONTROLLER_TOUCH_PACKET src) {
-    // Only batch hover or move events
-    if (dest->eventType != LI_TOUCH_EVENT_MOVE &&
-        dest->eventType != LI_TOUCH_EVENT_HOVER) {
-      return batch_result_e::terminate_batch;
-    }
-
-    // We can only batch entries for the same controller, but allow batching attempts to continue
-    // in case we have more packets for this controller later in the queue.
-    if (dest->controllerNumber != src->controllerNumber) {
-      return batch_result_e::not_batchable;
-    }
-
-    // Don't batch beyond state changing events
-    if (src->eventType != LI_TOUCH_EVENT_MOVE &&
-        src->eventType != LI_TOUCH_EVENT_HOVER) {
-      return batch_result_e::terminate_batch;
-    }
-
-    // Batched events must be the same pointer ID
-    if (dest->pointerId != src->pointerId) {
-      return batch_result_e::not_batchable;
-    }
-
-    // The pointer must be in the same state
-    if (dest->eventType != src->eventType) {
-      return batch_result_e::terminate_batch;
-    }
-
-    // Take the latest state
-    *dest = *src;
-    return batch_result_e::batched;
-  }
-
   /**
    * @brief Batch two controller motion messages.
    * @param dest The original packet to batch into.
@@ -1464,8 +1383,6 @@ namespace input {
         return batch((PSS_TOUCH_PACKET) dest, (PSS_TOUCH_PACKET) src);
       case SS_PEN_MAGIC:
         return batch((PSS_PEN_PACKET) dest, (PSS_PEN_PACKET) src);
-      case SS_CONTROLLER_TOUCH_MAGIC:
-        return batch((PSS_CONTROLLER_TOUCH_PACKET) dest, (PSS_CONTROLLER_TOUCH_PACKET) src);
       case SS_CONTROLLER_MOTION_MAGIC:
         return batch((PSS_CONTROLLER_MOTION_PACKET) dest, (PSS_CONTROLLER_MOTION_PACKET) src);
       default:
@@ -1559,9 +1476,6 @@ namespace input {
       case SS_CONTROLLER_ARRIVAL_MAGIC:
         passthrough(input, (PSS_CONTROLLER_ARRIVAL_PACKET) payload);
         break;
-      case SS_CONTROLLER_TOUCH_MAGIC:
-        passthrough(input, (PSS_CONTROLLER_TOUCH_PACKET) payload);
-        break;
       case SS_CONTROLLER_MOTION_MAGIC:
         passthrough(input, (PSS_CONTROLLER_MOTION_PACKET) payload);
         break;
@@ -1591,7 +1505,6 @@ namespace input {
       switch (util::endian::little(payload->magic)) {
         case MULTI_CONTROLLER_MAGIC_GEN5:
         case SS_CONTROLLER_ARRIVAL_MAGIC:
-        case SS_CONTROLLER_TOUCH_MAGIC:
         case SS_CONTROLLER_MOTION_MAGIC:
         case SS_CONTROLLER_BATTERY_MAGIC:
           if (!(permission & crypto::PERM::input_controller)) {
