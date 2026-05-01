@@ -460,6 +460,13 @@ namespace stream {
     // broadcast loop will send the appropriate MIC_DEMAND_* frame to
     // bring this session up to date).
     ::audio::demand_state_e last_published_demand_state {::audio::demand_state_e::idle};
+
+    // Vessel: latched once the client sends MIC_AVAIL_NONE, which means
+    // the device has no microphone hardware at all. Per spec §3.2 the
+    // host MUST suppress further demand-bridge attempts to this session
+    // for its lifetime; mic state cannot transition from "no hardware"
+    // to "hardware present" mid-session.
+    bool demand_suppressed_no_mic {false};
   };
 
   /**
@@ -1006,6 +1013,7 @@ namespace stream {
     for (auto *session : *server->_sessions) {
       if (!session->control.peer) continue;
       if (session->last_published_demand_state == current.state) continue;
+      if (session->demand_suppressed_no_mic) continue;
 
       ++sync_attempted;
 
@@ -1287,11 +1295,12 @@ namespace stream {
       BOOST_LOG(info) << "Vessel: client " << session->device_name
                       << " has no microphone hardware; suppressing further demand attempts for this session";
 
-      // Per spec §3.2 the host MUST suppress further demand-bridge
-      // attempts for the lifetime of the session after MIC_AVAIL_NONE.
-      // The full suppression flag (a per-session bool checked in
-      // emit_demand_change_to_sessions) is a follow-up; for now the
-      // log line is the visible behavior.
+      // Latch the suppression flag. emit_demand_change_to_sessions
+      // skips suppressed sessions; heartbeats are gated on the
+      // session's own last_published_demand_state which stays at idle
+      // for sessions that never advanced past anticipating, so this
+      // also stops any heartbeat traffic to the no-mic client.
+      session->demand_suppressed_no_mic = true;
     });
 
     server->map(packetTypes[IDX_ENCRYPTED], [server](session_t *session, const std::string_view &payload) {
