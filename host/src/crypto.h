@@ -227,5 +227,71 @@ namespace crypto {
        */
       int encrypt(const std::string_view &plaintext, std::uint8_t *cipher, aes_t *iv);
     };
+
+    /**
+     * Vessel: ChaCha20-Poly1305 AEAD cipher (RFC 7539). Used for the demand
+     * bridge wire frames (BUILD_PLAN.md Phase 2.4) and, ultimately, the
+     * bidirectional Opus audio plane. ChaCha20-Poly1305 is preferred over
+     * AES-GCM because (a) it is constant-time on hardware without AES
+     * acceleration — important for ARM-based clients — and (b) its
+     * construction does not lose authentication strength on nonce
+     * misuse to the same degree as GCM.
+     *
+     * Key length is 32 bytes (256 bits), nonce is 12 bytes (96 bits, RFC
+     * 7539 §2.3). Tag is 16 bytes (matches crypto::cipher::tag_size). No
+     * padding — output ciphertext size equals plaintext size.
+     */
+    constexpr std::size_t chacha20poly1305_key_size = 32;
+    constexpr std::size_t chacha20poly1305_nonce_size = 12;
+
+    class chacha20poly1305_t: public cipher_t {
+    public:
+      chacha20poly1305_t() = default;
+      chacha20poly1305_t(chacha20poly1305_t &&) noexcept = default;
+      chacha20poly1305_t &operator=(chacha20poly1305_t &&) noexcept = default;
+
+      explicit chacha20poly1305_t(const crypto::aes_t &key);
+
+      /**
+       * @brief Encrypts plaintext to a separate tag + ciphertext pair.
+       * @param plaintext Plaintext to encrypt.
+       * @param tag       Output buffer for the 16-byte Poly1305 tag.
+       * @param ciphertext Output buffer for the ciphertext (same size as plaintext).
+       * @param iv        Pointer to the 12-byte nonce.
+       * @return ciphertext length on success, -1 on error.
+       */
+      int encrypt(const std::string_view &plaintext, std::uint8_t *tag,
+                  std::uint8_t *ciphertext, aes_t *iv);
+
+      /**
+       * @brief Encrypts plaintext into a [tag][ciphertext] combined buffer.
+       * length of tagged_cipher must be at least plaintext.size() + tag_size.
+       */
+      int encrypt(const std::string_view &plaintext, std::uint8_t *tagged_cipher, aes_t *iv);
+
+      /**
+       * @brief Decrypts a [tag][ciphertext] combined buffer.
+       * @return 0 on success (tag verified), -1 on error or auth failure.
+       */
+      int decrypt(const std::string_view &tagged_cipher,
+                  std::vector<std::uint8_t> &plaintext, aes_t *iv);
+    };
   }  // namespace cipher
+
+  /**
+   * Vessel: HKDF (RFC 5869) derive a key of `out_len` bytes from a master
+   * secret using SHA-256. `salt` may be empty (uses a zero-filled string
+   * the size of one hash block per the RFC); `info` is the domain-separation
+   * tag — required so derived keys for different purposes never collide.
+   *
+   * Used by Phase 2.4 to derive per-client per-purpose keys from the
+   * pairing secret without exposing it directly to wire-protocol code.
+   * Example info strings: "vessel-demand-bridge-v1", "vessel-audio-tx-v1".
+   *
+   * @return Derived key bytes. Empty on failure.
+   */
+  std::vector<std::uint8_t> hkdf_sha256(std::string_view ikm,
+                                         std::string_view salt,
+                                         std::string_view info,
+                                         std::size_t out_len);
 }  // namespace crypto

@@ -3,6 +3,9 @@
  * @brief Definitions for cryptography functions.
  */
 // lib includes
+#include <openssl/core_names.h>
+#include <openssl/kdf.h>
+#include <openssl/params.h>
 #include <openssl/pem.h>
 #include <openssl/rsa.h>
 
@@ -315,6 +318,122 @@ namespace crypto {
         cipher_t {nullptr, nullptr, key, padding} {
     }
 
+    static int init_decrypt_chacha20poly1305(cipher_ctx_t &ctx, aes_t *key, aes_t *iv) {
+      ctx.reset(EVP_CIPHER_CTX_new());
+      if (!ctx) return -1;
+
+      if (EVP_DecryptInit_ex(ctx.get(), EVP_chacha20_poly1305(), nullptr, nullptr, nullptr) != 1) {
+        return -1;
+      }
+      if (EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_AEAD_SET_IVLEN, iv->size(), nullptr) != 1) {
+        return -1;
+      }
+      if (EVP_DecryptInit_ex(ctx.get(), nullptr, nullptr, key->data(), iv->data()) != 1) {
+        return -1;
+      }
+      // ChaCha20 is a stream cipher; padding is meaningless. Disable to be explicit.
+      EVP_CIPHER_CTX_set_padding(ctx.get(), 0);
+      return 0;
+    }
+
+    static int init_encrypt_chacha20poly1305(cipher_ctx_t &ctx, aes_t *key, aes_t *iv) {
+      ctx.reset(EVP_CIPHER_CTX_new());
+      if (!ctx) return -1;
+
+      if (EVP_EncryptInit_ex(ctx.get(), EVP_chacha20_poly1305(), nullptr, nullptr, nullptr) != 1) {
+        return -1;
+      }
+      if (EVP_CIPHER_CTX_ctrl(ctx.get(), EVP_CTRL_AEAD_SET_IVLEN, iv->size(), nullptr) != 1) {
+        return -1;
+      }
+      if (EVP_EncryptInit_ex(ctx.get(), nullptr, nullptr, key->data(), iv->data()) != 1) {
+        return -1;
+      }
+      EVP_CIPHER_CTX_set_padding(ctx.get(), 0);
+      return 0;
+    }
+
+    chacha20poly1305_t::chacha20poly1305_t(const crypto::aes_t &key):
+        cipher_t {nullptr, nullptr, key, false} {
+    }
+
+    int chacha20poly1305_t::encrypt(const std::string_view &plaintext, std::uint8_t *tag,
+                                     std::uint8_t *ciphertext, aes_t *iv) {
+      if (!encrypt_ctx && init_encrypt_chacha20poly1305(encrypt_ctx, &key, iv)) {
+        return -1;
+      }
+
+      // Reuse the encrypt context across calls — only the IV changes per
+      // frame. Passing the existing key/cipher with new IV is the same
+      // pattern used by gcm_t.
+      if (EVP_EncryptInit_ex(encrypt_ctx.get(), nullptr, nullptr, nullptr, iv->data()) != 1) {
+        return -1;
+      }
+
+      int update_outlen, final_outlen;
+
+      if (EVP_EncryptUpdate(encrypt_ctx.get(), ciphertext, &update_outlen,
+                             reinterpret_cast<const std::uint8_t *>(plaintext.data()),
+                             plaintext.size()) != 1) {
+        return -1;
+      }
+
+      // ChaCha20 is a stream cipher; final flush adds nothing but call it for symmetry.
+      if (EVP_EncryptFinal_ex(encrypt_ctx.get(), ciphertext + update_outlen, &final_outlen) != 1) {
+        return -1;
+      }
+
+      if (EVP_CIPHER_CTX_ctrl(encrypt_ctx.get(), EVP_CTRL_AEAD_GET_TAG, tag_size, tag) != 1) {
+        return -1;
+      }
+
+      return update_outlen + final_outlen;
+    }
+
+    int chacha20poly1305_t::encrypt(const std::string_view &plaintext,
+                                     std::uint8_t *tagged_cipher, aes_t *iv) {
+      // [tag][ciphertext] layout to match gcm_t's overload.
+      return encrypt(plaintext, tagged_cipher, tagged_cipher + tag_size, iv);
+    }
+
+    int chacha20poly1305_t::decrypt(const std::string_view &tagged_cipher,
+                                     std::vector<std::uint8_t> &plaintext, aes_t *iv) {
+      if (tagged_cipher.size() < tag_size) return -1;
+      if (!decrypt_ctx && init_decrypt_chacha20poly1305(decrypt_ctx, &key, iv)) {
+        return -1;
+      }
+
+      if (EVP_DecryptInit_ex(decrypt_ctx.get(), nullptr, nullptr, nullptr, iv->data()) != 1) {
+        return -1;
+      }
+
+      auto tag = tagged_cipher.substr(0, tag_size);
+      auto cipher = tagged_cipher.substr(tag_size);
+
+      plaintext.resize(cipher.size());
+
+      int update_outlen, final_outlen;
+
+      if (EVP_DecryptUpdate(decrypt_ctx.get(), plaintext.data(), &update_outlen,
+                             reinterpret_cast<const std::uint8_t *>(cipher.data()),
+                             cipher.size()) != 1) {
+        return -1;
+      }
+
+      if (EVP_CIPHER_CTX_ctrl(decrypt_ctx.get(), EVP_CTRL_AEAD_SET_TAG, tag.size(),
+                               const_cast<char *>(tag.data())) != 1) {
+        return -1;
+      }
+
+      // EVP_DecryptFinal_ex returns failure if the Poly1305 tag does not match.
+      if (EVP_DecryptFinal_ex(decrypt_ctx.get(), plaintext.data() + update_outlen, &final_outlen) != 1) {
+        return -1;
+      }
+
+      plaintext.resize(update_outlen + final_outlen);
+      return 0;
+    }
+
   }  // namespace cipher
 
   aes_t gen_aes_key(const std::array<uint8_t, 16> &salt, const std::string_view &pin) {
@@ -337,6 +456,36 @@ namespace crypto {
     sha256_t hsh;
     EVP_Digest(plaintext.data(), plaintext.size(), hsh.data(), nullptr, EVP_sha256(), nullptr);
     return hsh;
+  }
+
+  std::vector<std::uint8_t> hkdf_sha256(std::string_view ikm,
+                                         std::string_view salt,
+                                         std::string_view info,
+                                         std::size_t out_len) {
+    util::safe_ptr<EVP_KDF, EVP_KDF_free> kdf {EVP_KDF_fetch(nullptr, "HKDF", nullptr)};
+    if (!kdf) return {};
+
+    util::safe_ptr<EVP_KDF_CTX, EVP_KDF_CTX_free> ctx {EVP_KDF_CTX_new(kdf.get())};
+    if (!ctx) return {};
+
+    // const_cast around params is unfortunate but unavoidable — OSSL_PARAM
+    // construction macros take char* even though the data is read-only.
+    OSSL_PARAM params[] = {
+      OSSL_PARAM_construct_utf8_string(OSSL_KDF_PARAM_DIGEST, const_cast<char *>("SHA256"), 0),
+      OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_KEY,
+                                         const_cast<char *>(ikm.data()), ikm.size()),
+      OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_SALT,
+                                         const_cast<char *>(salt.data()), salt.size()),
+      OSSL_PARAM_construct_octet_string(OSSL_KDF_PARAM_INFO,
+                                         const_cast<char *>(info.data()), info.size()),
+      OSSL_PARAM_construct_end(),
+    };
+
+    std::vector<std::uint8_t> out(out_len);
+    if (EVP_KDF_derive(ctx.get(), out.data(), out.size(), params) <= 0) {
+      return {};
+    }
+    return out;
   }
 
   x509_t x509(const std::string_view &x) {
