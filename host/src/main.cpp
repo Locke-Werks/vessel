@@ -12,6 +12,7 @@
 #include "audio/demand_monitor.h"
 #include "confighttp.h"
 #include "display_device.h"
+#include "stream.h"
 #include "entry_handler.h"
 #include "globals.h"
 #include "httpcommon.h"
@@ -441,19 +442,28 @@ int main(int argc, char *argv[]) {
   auto demand_monitor = std::make_unique<audio::demand_monitor_t>();
   if (!demand_monitor->start([](audio::demand_state_e state,
                                 const std::vector<audio::demand_session_t> &sessions) {
+        const auto active_count = std::count_if(
+          sessions.begin(), sessions.end(),
+          [](const auto &s) { return s.is_active; });
         const char *state_name =
           state == audio::demand_state_e::idle ? "IDLE" :
           state == audio::demand_state_e::anticipating ? "ANTICIPATING" :
           "ACTIVE";
         BOOST_LOG(info) << "Larynx: state=" << state_name
-                        << " active_sessions=" << std::count_if(
-                             sessions.begin(), sessions.end(),
-                             [](const auto &s) { return s.is_active; })
+                        << " active_sessions=" << active_count
                         << "/" << sessions.size();
-        // TODO: enumerate connected stream sessions and call
-        //   stream::send_mic_demand_start / send_mic_demand_stop
-        //   per the host-side state machine in AUDIO_DEMAND_SPEC.md §4.
-        //   Lands in a follow-up PR.
+
+        // Push the new state into the broadcast layer. The next iteration
+        // of controlBroadcastThread emits MIC_DEMAND_* frames to all
+        // connected client sessions. Per docs/AUDIO_DEMAND_SPEC.md §3.1
+        // the reason_code for the START frame is 0x01 on cold-start
+        // transitions; differentiation between cold-start (0x01) and
+        // additive-process (0x02) lands in a follow-up PR that tracks
+        // per-process transitions.
+        const std::uint8_t reason_code = (state == audio::demand_state_e::idle) ? 0 : 0x01;
+        const std::uint8_t proc_count = static_cast<std::uint8_t>(
+          std::min<std::size_t>(active_count, 255));
+        stream::broadcast_demand_state_change(state, reason_code, proc_count);
       })) {
     BOOST_LOG(warning) << "Larynx: demand monitor failed to start; demand bridge unavailable this session"sv;
     demand_monitor.reset();

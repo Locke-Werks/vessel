@@ -12,6 +12,7 @@
 
 // local includes
 #include "audio.h"
+#include "audio/demand_monitor.h"
 #include "crypto.h"
 #include "video.h"
 
@@ -19,6 +20,19 @@ namespace stream {
   constexpr auto VIDEO_STREAM_PORT = 9;
   constexpr auto CONTROL_PORT = 10;
   constexpr auto AUDIO_STREAM_PORT = 11;
+
+  /**
+   * Vessel: notify the broadcast layer that the host's demand state has
+   * changed (Larynx fired a callback). Stores the new state in a small
+   * cache; the next iteration of controlBroadcastThread emits the
+   * appropriate MIC_DEMAND_* wire frames to every connected session.
+   * Safe to call from any thread.
+   *
+   * Spec: docs/AUDIO_DEMAND_SPEC.md sections 3.1 and 4.
+   */
+  void broadcast_demand_state_change(::audio::demand_state_e state,
+                                     std::uint8_t reason_code,
+                                     std::uint8_t proc_count);
 
   struct session_t;
 

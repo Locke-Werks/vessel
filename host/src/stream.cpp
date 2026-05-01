@@ -898,6 +898,89 @@ namespace stream {
     return 0;
   }
 
+  // ─── Demand-state broadcast cache ──────────────────────────────────────
+  // Larynx (host/src/audio/demand_monitor.cpp) writes the current demand
+  // state here from its callback thread. controlBroadcastThread reads on
+  // each iteration of its outer loop and emits frames to every connected
+  // session when the cache differs from what was last published.
+  //
+  // Per-session state sync (telling a late-joining client the current
+  // demand state immediately) is a follow-up; for now the broadcast only
+  // fires on transitions, so a client connecting mid-demand learns about
+  // it on the next transition.
+
+  namespace {
+    struct demand_cache_t {
+      ::audio::demand_state_e state {::audio::demand_state_e::idle};
+      std::uint8_t reason_code {0};
+      std::uint8_t proc_count {0};
+    };
+
+    std::mutex _demand_mutex;
+    demand_cache_t _demand_current;
+    demand_cache_t _demand_last_emitted;
+  }  // namespace
+
+  void broadcast_demand_state_change(::audio::demand_state_e state,
+                                     std::uint8_t reason_code,
+                                     std::uint8_t proc_count) {
+    std::lock_guard<std::mutex> lock(_demand_mutex);
+    _demand_current = {state, reason_code, proc_count};
+  }
+
+  /**
+   * Called from controlBroadcastThread under the _sessions lock. If the
+   * demand cache differs from what was last emitted, iterates sessions
+   * and sends the appropriate MIC_DEMAND_* frame to each connected peer.
+   */
+  static void emit_demand_change_to_sessions(control_server_t *server) {
+    demand_cache_t current;
+    demand_cache_t last;
+    {
+      std::lock_guard<std::mutex> lock(_demand_mutex);
+      current = _demand_current;
+      last = _demand_last_emitted;
+      // Optimistically commit — if the send fails for some sessions we
+      // log it but don't retry; clients reconcile via heartbeat-miss
+      // (spec §6.2). The next transition re-broadcasts.
+      _demand_last_emitted = current;
+    }
+
+    if (current.state == last.state &&
+        current.reason_code == last.reason_code &&
+        current.proc_count == last.proc_count) {
+      return;
+    }
+
+    int session_count = 0;
+    int sent_count = 0;
+    for (auto *session : *server->_sessions) {
+      if (!session->control.peer) continue;
+      ++session_count;
+
+      int rc = -1;
+      if (current.state == ::audio::demand_state_e::idle) {
+        rc = send_mic_demand_stop(session);
+      } else {
+        // anticipating / active both encode as MIC_DEMAND_START on the wire;
+        // the host-side ACTIVE transition happens after MIC_AVAIL_READY
+        // arrives and is not transmitted as a separate frame.
+        rc = send_mic_demand_start(session, current.reason_code, current.proc_count);
+      }
+      if (rc == 0) ++sent_count;
+    }
+
+    if (session_count > 0) {
+      const char *name =
+        current.state == ::audio::demand_state_e::idle ? "STOP" :
+        current.state == ::audio::demand_state_e::anticipating ? "START" :
+        "START(active)";
+      BOOST_LOG(info) << "Larynx: emitted MIC_DEMAND_" << name
+                      << " to " << sent_count << "/" << session_count
+                      << " sessions";
+    }
+  }
+
   int send_mic_demand_heartbeat(session_t *session, std::uint32_t active_for_ms) {
     if (!session->control.peer) {
       // Heartbeats are spammy — log at verbose, not warning, when peer isn't ready.
@@ -1184,6 +1267,12 @@ namespace stream {
 
           ++pos;
         })
+
+        // Vessel: emit MIC_DEMAND_* frames to every connected session if
+        // Larynx has reported a demand-state change since the last
+        // iteration. Held under the _sessions lock so the session list is
+        // stable for the duration of the broadcast.
+        emit_demand_change_to_sessions(server);
       }
 
       // Don't break until any pending sessions either expire or connect
