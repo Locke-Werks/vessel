@@ -54,6 +54,12 @@ extern "C" {
 #define IDX_FILE_TRANSFER_NONCE_REQUEST 17
 #define IDX_SET_ADAPTIVE_TRIGGERS 18
 
+// Vessel extensions — opcodes in the reserved 0x6000–0x60FF range.
+// See docs/AUDIO_DEMAND_SPEC.md section 3 for the contract.
+#define IDX_MIC_DEMAND_START 19      // host -> client
+#define IDX_MIC_DEMAND_STOP 20       // host -> client
+#define IDX_MIC_DEMAND_HEARTBEAT 21  // host -> client
+
 static const short packetTypes[] = {
   0x0305,  // Start A
   0x0307,  // Start B
@@ -74,6 +80,9 @@ static const short packetTypes[] = {
   0x3001,  // Set Clipboard (Apollo protocol extension)
   0x3002,  // File transfer nonce request (Apollo protocol extension)
   0x5503,  // Set Adaptive triggers (Sunshine protocol extension)
+  0x6010,  // Mic demand start  (Vessel extension — see AUDIO_DEMAND_SPEC.md)
+  0x6011,  // Mic demand stop   (Vessel extension)
+  0x6012,  // Mic demand heartbeat (Vessel extension)
 };
 
 namespace asio = boost::asio;
@@ -176,6 +185,37 @@ namespace stream {
 
     // Sunshine protocol extension
     SS_HDR_METADATA metadata;
+  };
+
+  // ─── Vessel demand-bridge wire frames ──────────────────────────────────
+  // Spec: docs/AUDIO_DEMAND_SPEC.md sections 3.1 and 4.
+  // Wrapped by control_encrypted_t at the wire layer so the inner opcode
+  // and payload are AEAD-protected once Phase 2.4 hardening lands. For now
+  // the existing AES-GCM control encryption applies (same as HDR mode).
+
+  struct control_mic_demand_start_t {
+    control_header_v2 header;
+
+    // 0x01 = first capture session opened (cold start)
+    // 0x02 = additional process joined an already-active demand
+    // 0x03 = recovered after MIC_DEMAND_STOP was sent erroneously
+    std::uint8_t reason_code;
+
+    // Capped at 255; clients should not depend on the exact value.
+    std::uint8_t proc_count;
+  };
+
+  struct control_mic_demand_stop_t {
+    control_header_v2 header;
+    // No payload — the opcode itself is the message.
+  };
+
+  struct control_mic_demand_heartbeat_t {
+    control_header_v2 header;
+
+    // Duration the current demand has been active, in milliseconds.
+    // Wraps at u32 max (~49 days; not a real concern).
+    std::uint32_t active_for_ms;
   };
 
   typedef struct control_encrypted_t {
@@ -798,6 +838,89 @@ namespace stream {
     }
 
     BOOST_LOG(debug) << "Sent HDR mode: " << hdr_info->enabled;
+    return 0;
+  }
+
+  // ─── Vessel demand-bridge senders ──────────────────────────────────────
+  // Each sender encodes one wire frame and pushes it through the encrypted
+  // control channel to the given session. Returns 0 on success, -1 on failure
+  // (peer not yet connected, control_server.send refused, etc.). Failures
+  // are logged at warning; the caller does not need to react beyond not
+  // accepting client mic samples for the session.
+
+  int send_mic_demand_start(session_t *session, std::uint8_t reason_code, std::uint8_t proc_count) {
+    if (!session->control.peer) {
+      BOOST_LOG(warning) << "Couldn't send MIC_DEMAND_START, still waiting for PING from Moonlight"sv;
+      return -1;
+    }
+
+    control_mic_demand_start_t plaintext {};
+    plaintext.header.type = packetTypes[IDX_MIC_DEMAND_START];
+    plaintext.header.payloadLength = sizeof(control_mic_demand_start_t) - sizeof(control_header_v2);
+    plaintext.reason_code = reason_code;
+    plaintext.proc_count = proc_count;
+
+    std::array<std::uint8_t, sizeof(control_encrypted_t) + crypto::cipher::round_to_pkcs7_padded(sizeof(plaintext)) + crypto::cipher::tag_size>
+      encrypted_payload;
+
+    auto payload = encode_control(session, util::view(plaintext), encrypted_payload);
+    if (session->broadcast_ref->control_server.send(payload, session->control.peer)) {
+      TUPLE_2D(port, addr, platf::from_sockaddr_ex((sockaddr *) &session->control.peer->address.address));
+      BOOST_LOG(warning) << "Couldn't send MIC_DEMAND_START to ["sv << addr << ':' << port << ']';
+      return -1;
+    }
+
+    BOOST_LOG(debug) << "Sent MIC_DEMAND_START: reason=" << (int) reason_code << " proc_count=" << (int) proc_count;
+    return 0;
+  }
+
+  int send_mic_demand_stop(session_t *session) {
+    if (!session->control.peer) {
+      BOOST_LOG(warning) << "Couldn't send MIC_DEMAND_STOP, still waiting for PING from Moonlight"sv;
+      return -1;
+    }
+
+    control_mic_demand_stop_t plaintext {};
+    plaintext.header.type = packetTypes[IDX_MIC_DEMAND_STOP];
+    plaintext.header.payloadLength = sizeof(control_mic_demand_stop_t) - sizeof(control_header_v2);
+
+    std::array<std::uint8_t, sizeof(control_encrypted_t) + crypto::cipher::round_to_pkcs7_padded(sizeof(plaintext)) + crypto::cipher::tag_size>
+      encrypted_payload;
+
+    auto payload = encode_control(session, util::view(plaintext), encrypted_payload);
+    if (session->broadcast_ref->control_server.send(payload, session->control.peer)) {
+      TUPLE_2D(port, addr, platf::from_sockaddr_ex((sockaddr *) &session->control.peer->address.address));
+      BOOST_LOG(warning) << "Couldn't send MIC_DEMAND_STOP to ["sv << addr << ':' << port << ']';
+      return -1;
+    }
+
+    BOOST_LOG(debug) << "Sent MIC_DEMAND_STOP";
+    return 0;
+  }
+
+  int send_mic_demand_heartbeat(session_t *session, std::uint32_t active_for_ms) {
+    if (!session->control.peer) {
+      // Heartbeats are spammy — log at verbose, not warning, when peer isn't ready.
+      BOOST_LOG(verbose) << "Skipping MIC_DEMAND_HEARTBEAT, no control peer yet"sv;
+      return -1;
+    }
+
+    control_mic_demand_heartbeat_t plaintext {};
+    plaintext.header.type = packetTypes[IDX_MIC_DEMAND_HEARTBEAT];
+    plaintext.header.payloadLength = sizeof(control_mic_demand_heartbeat_t) - sizeof(control_header_v2);
+    plaintext.active_for_ms = util::endian::little(active_for_ms);
+
+    std::array<std::uint8_t, sizeof(control_encrypted_t) + crypto::cipher::round_to_pkcs7_padded(sizeof(plaintext)) + crypto::cipher::tag_size>
+      encrypted_payload;
+
+    auto payload = encode_control(session, util::view(plaintext), encrypted_payload);
+    if (session->broadcast_ref->control_server.send(payload, session->control.peer)) {
+      TUPLE_2D(port, addr, platf::from_sockaddr_ex((sockaddr *) &session->control.peer->address.address));
+      BOOST_LOG(warning) << "Couldn't send MIC_DEMAND_HEARTBEAT to ["sv << addr << ':' << port << ']';
+      return -1;
+    }
+
+    BOOST_LOG(verbose) << "Sent MIC_DEMAND_HEARTBEAT: active_for_ms=" << active_for_ms;
     return 0;
   }
 
