@@ -588,7 +588,12 @@ namespace config {
     {},  // Password Salt
     platf::appdata().string() + "/sunshine.conf",  // config file
     {},  // cmd args
-    47989,  // Base port number
+    48989,  // Base port number — Vessel default is offset by +1000 from
+            // Apollo / Sunshine (47989) so the dev binary can coexist with
+            // a real Apollo install on the same machine. Override with
+            // `port=47989` in the config file or as a CLI arg if you want
+            // to drop in as a Sunshine replacement on stock-port clients.
+            // Phase 1.6 (installer) revisits the production default.
     "ipv4",  // Address family
     platf::appdata().string() + "/sunshine.log",  // log file
     false,  // notify_pre_releases
