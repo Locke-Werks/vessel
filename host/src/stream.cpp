@@ -1010,8 +1010,16 @@ namespace stream {
 
     int sync_attempted = 0;
     int sync_succeeded = 0;
+    int skipped_no_cap = 0;
     for (auto *session : *server->_sessions) {
       if (!session->control.peer) continue;
+      // Capability gate: only emit to clients that advertised demand support
+      // in the SETUP exchange (spec: docs/AUDIO_DEMAND_SPEC.md §2). Legacy
+      // clients send 0 here and never see MIC_DEMAND_* frames.
+      if (!(session->config.vesselFeatureFlags & VESSEL_FF_AUDIO_DEMAND)) {
+        ++skipped_no_cap;
+        continue;
+      }
       if (session->last_published_demand_state == current.state) continue;
       if (session->demand_suppressed_no_mic) continue;
 
@@ -1037,14 +1045,14 @@ namespace stream {
       }
     }
 
-    if (sync_attempted > 0) {
+    if (sync_attempted > 0 || skipped_no_cap > 0) {
       const char *name =
         current.state == ::audio::demand_state_e::idle ? "STOP" :
         current.state == ::audio::demand_state_e::anticipating ? "START" :
         "START(active)";
       BOOST_LOG(info) << "Larynx: synced MIC_DEMAND_" << name
                       << " to " << sync_succeeded << "/" << sync_attempted
-                      << " sessions";
+                      << " sessions (" << skipped_no_cap << " legacy skipped)";
     }
   }
 
@@ -1089,6 +1097,11 @@ namespace stream {
     // their START on the next iteration of emit_demand_change_to_sessions.
     for (auto *session : *server->_sessions) {
       if (!session->control.peer) continue;
+      // Capability gate: heartbeats follow the same negotiation as MIC_DEMAND_*
+      // frames. Sessions without VESSEL_FF_AUDIO_DEMAND never received a START
+      // and stay on idle in last_published_demand_state — the second guard
+      // would catch them anyway, but the explicit check is cheaper.
+      if (!(session->config.vesselFeatureFlags & VESSEL_FF_AUDIO_DEMAND)) continue;
       if (session->last_published_demand_state == ::audio::demand_state_e::idle) continue;
       send_mic_demand_heartbeat(session, active_for_clamped);
     }

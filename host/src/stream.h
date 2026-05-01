@@ -21,6 +21,13 @@ namespace stream {
   constexpr auto CONTROL_PORT = 10;
   constexpr auto AUDIO_STREAM_PORT = 11;
 
+  // Vessel feature-flag bits exchanged via x-vessel-general.featureFlags in
+  // RTSP setup. A capability is active for a session only if both ends
+  // advertise it (spec: docs/AUDIO_DEMAND_SPEC.md §2). Default 0 = legacy.
+  constexpr int VESSEL_FF_AUDIO_DEMAND = 0x0001;
+  constexpr int VESSEL_FF_AUDIO_BIDIRECTIONAL = 0x0002;
+  constexpr int VESSEL_FF_HOST_SUPPORTED = VESSEL_FF_AUDIO_DEMAND;
+
   /**
    * Vessel: notify the broadcast layer that the host's demand state has
    * changed (Larynx fired a callback). Stores the new state in a small
@@ -43,6 +50,7 @@ namespace stream {
     int packetsize;
     int minRequiredFecPackets;
     int mlFeatureFlags;
+    int vesselFeatureFlags;  ///< Vessel-specific capability bits (VESSEL_FF_*) negotiated at SETUP.
     int controlProtocolType;
     int audioQosType;
     int videoQosType;
