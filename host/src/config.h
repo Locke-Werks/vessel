@@ -155,7 +155,6 @@ namespace config {
     std::string sink;
     std::string virtual_sink;
     bool stream;
-    bool install_steam_drivers;
     bool keep_default;
     bool auto_capture;
   };

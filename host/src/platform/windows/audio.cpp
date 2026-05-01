@@ -30,16 +30,9 @@ DEFINE_PROPERTYKEY(PKEY_Device_DeviceDesc, 0xa45c254e, 0xdf1c, 0x4efd, 0x80, 0x2
 DEFINE_PROPERTYKEY(PKEY_Device_FriendlyName, 0xa45c254e, 0xdf1c, 0x4efd, 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0, 14);  // DEVPROP_TYPE_STRING
 DEFINE_PROPERTYKEY(PKEY_DeviceInterface_FriendlyName, 0x026e516e, 0xb814, 0x414b, 0x83, 0xcd, 0x85, 0x6d, 0x6f, 0xef, 0x48, 0x22, 2);
 
-#if defined(__x86_64) || defined(__x86_64__) || defined(__amd64) || defined(__amd64__) || defined(_M_AMD64)
-  #define STEAM_DRIVER_SUBDIR L"x64"
-#else
-  #warning No known Steam audio driver for this architecture
-#endif
-
 namespace {
 
   constexpr auto SAMPLE_RATE = 48000;
-  constexpr auto STEAM_AUDIO_DRIVER_PATH = L"%CommonProgramFiles(x86)%\\Steam\\drivers\\Windows10\\" STEAM_DRIVER_SUBDIR L"\\SteamStreamingSpeakers.inf";
 
   constexpr auto waveformat_mask_stereo = SPEAKER_FRONT_LEFT | SPEAKER_FRONT_RIGHT;
 
@@ -700,13 +693,12 @@ namespace platf::audio {
         sink.host = to_utf8(id.get());
       }
 
-      // Prepare to search for the device_id of the virtual audio sink device,
-      // this device can be either user-configured or
-      // the Steam Streaming Speakers we use by default.
+      // Search for the device_id of a user-configured virtual audio sink, if any.
+      // Vessel does not default to any virtual speaker. Without a configured
+      // virtual_sink the host captures whatever is on the system default render
+      // endpoint via WASAPI loopback.
       match_fields_list_t match_list;
-      if (config::audio.virtual_sink.empty()) {
-        match_list = match_steam_speakers();
-      } else {
+      if (!config::audio.virtual_sink.empty()) {
         match_list = match_all_fields(from_utf8(config::audio.virtual_sink));
       }
 
@@ -890,12 +882,6 @@ namespace platf::audio {
     using match_fields_list_t = std::vector<std::pair<match_field_e, std::wstring>>;
     using matched_field_t = std::pair<match_field_e, std::wstring>;
 
-    audio_control_t::match_fields_list_t match_steam_speakers() {
-      return {
-        {match_field_e::adapter_friendly_name, L"Steam Streaming Speakers"}
-      };
-    }
-
     audio_control_t::match_fields_list_t match_all_fields(const std::wstring &name) {
       return {
         {match_field_e::device_id, name},  // {0.0.0.00000000}.{29dd7668-45b2-4846-882d-950f55bf7eb8}
@@ -981,137 +967,6 @@ namespace platf::audio {
       return std::nullopt;
     }
 
-    /**
-     * @brief Resets the default audio device from Steam Streaming Speakers.
-     */
-    void reset_default_device() {
-      auto matched_steam = find_device_id(match_steam_speakers());
-      if (!matched_steam) {
-        return;
-      }
-      auto steam_device_id = matched_steam->second;
-
-      {
-        // Get the current default audio device (if present)
-        auto current_default_dev = default_device(device_enum);
-        if (!current_default_dev) {
-          return;
-        }
-
-        audio::wstring_t current_default_id;
-        current_default_dev->GetId(&current_default_id);
-
-        // If Steam Streaming Speakers are already not default, we're done.
-        if (steam_device_id != current_default_id.get()) {
-          return;
-        }
-      }
-
-      // Disable the Steam Streaming Speakers temporarily to allow the OS to pick a new default.
-      auto hr = policy->SetEndpointVisibility(steam_device_id.c_str(), FALSE);
-      if (FAILED(hr)) {
-        BOOST_LOG(warning) << "Failed to disable Steam audio device: "sv << util::hex(hr).to_string_view();
-        return;
-      }
-
-      // Get the newly selected default audio device
-      auto new_default_dev = default_device(device_enum);
-
-      // Enable the Steam Streaming Speakers again
-      hr = policy->SetEndpointVisibility(steam_device_id.c_str(), TRUE);
-      if (FAILED(hr)) {
-        BOOST_LOG(warning) << "Failed to enable Steam audio device: "sv << util::hex(hr).to_string_view();
-        return;
-      }
-
-      // If there's now no audio device, the Steam Streaming Speakers were the only device available.
-      // There's no other device to set as the default, so just return.
-      if (!new_default_dev) {
-        return;
-      }
-
-      audio::wstring_t new_default_id;
-      new_default_dev->GetId(&new_default_id);
-
-      // Set the new default audio device
-      for (int x = 0; x < (int) ERole_enum_count; ++x) {
-        policy->SetDefaultEndpoint(new_default_id.get(), (ERole) x);
-      }
-
-      BOOST_LOG(info) << "Successfully reset default audio device"sv;
-    }
-
-    /**
-     * @brief Installs the Steam Streaming Speakers driver, if present.
-     * @return `true` if installation was successful.
-     */
-    bool install_steam_audio_drivers() {
-#ifdef STEAM_DRIVER_SUBDIR
-      // MinGW's libnewdev.a is missing DiInstallDriverW() even though the headers have it,
-      // so we have to load it at runtime. It's Vista or later, so it will always be available.
-      auto newdev = LoadLibraryExW(L"newdev.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-      if (!newdev) {
-        BOOST_LOG(error) << "newdev.dll failed to load"sv;
-        return false;
-      }
-      auto fg = util::fail_guard([newdev]() {
-        FreeLibrary(newdev);
-      });
-
-      auto fn_DiInstallDriverW = (decltype(DiInstallDriverW) *) GetProcAddress(newdev, "DiInstallDriverW");
-      if (!fn_DiInstallDriverW) {
-        BOOST_LOG(error) << "DiInstallDriverW() is missing"sv;
-        return false;
-      }
-
-      // Get the current default audio device (if present)
-      auto old_default_dev = default_device(device_enum);
-
-      // Install the Steam Streaming Speakers driver
-      WCHAR driver_path[MAX_PATH] = {};
-      ExpandEnvironmentStringsW(STEAM_AUDIO_DRIVER_PATH, driver_path, ARRAYSIZE(driver_path));
-      if (fn_DiInstallDriverW(nullptr, driver_path, 0, nullptr)) {
-        BOOST_LOG(info) << "Successfully installed Steam Streaming Speakers"sv;
-
-        // Wait for 5 seconds to allow the audio subsystem to reconfigure things before
-        // modifying the default audio device or enumerating devices again.
-        Sleep(5000);
-
-        // If there was a previous default device, restore that original device as the
-        // default output device just in case installing the new one changed it.
-        if (old_default_dev) {
-          audio::wstring_t old_default_id;
-          old_default_dev->GetId(&old_default_id);
-
-          for (int x = 0; x < (int) ERole_enum_count; ++x) {
-            policy->SetDefaultEndpoint(old_default_id.get(), (ERole) x);
-          }
-        }
-
-        return true;
-      } else {
-        auto err = GetLastError();
-        switch (err) {
-          case ERROR_ACCESS_DENIED:
-            BOOST_LOG(warning) << "Administrator privileges are required to install Steam Streaming Speakers"sv;
-            break;
-          case ERROR_FILE_NOT_FOUND:
-          case ERROR_PATH_NOT_FOUND:
-            BOOST_LOG(info) << "Steam audio drivers not found. This is expected if you don't have Steam installed."sv;
-            break;
-          default:
-            BOOST_LOG(warning) << "Failed to install Steam audio drivers: "sv << err;
-            break;
-        }
-
-        return false;
-      }
-#else
-      BOOST_LOG(warning) << "Unable to install Steam Streaming Speakers on unknown architecture"sv;
-      return false;
-#endif
-    }
-
     int init() {
       auto status = CoCreateInstance(
         CLSID_CPolicyConfigClient,
@@ -1166,13 +1021,6 @@ namespace platf {
       return nullptr;
     }
 
-    // Install Steam Streaming Speakers if needed. We do this during audio_control() to ensure
-    // the sink information returned includes the new Steam Streaming Speakers device.
-    if (config::audio.install_steam_drivers && !control->find_device_id(control->match_steam_speakers())) {
-      // This is best effort. Don't fail if it doesn't work.
-      control->install_steam_audio_drivers();
-    }
-
     return control;
   }
 
@@ -1183,13 +1031,6 @@ namespace platf {
 
     // Initialize COM
     auto co_init = std::make_unique<platf::audio::co_init_t>();
-
-    // If Steam Streaming Speakers are currently the default audio device,
-    // change the default to something else (if another device is available).
-    audio::audio_control_t audio_ctrl;
-    if (audio_ctrl.init() == 0) {
-      audio_ctrl.reset_default_device();
-    }
 
     return co_init;
   }
