@@ -66,7 +66,6 @@ export default defineConfig({
         emptyOutDir: true,
         rollupOptions: {
             input: {
-                apps: resolve(assetsSrcPath, 'apps.html'),
                 config: resolve(assetsSrcPath, 'config.html'),
                 index: resolve(assetsSrcPath, 'index.html'),
                 password: resolve(assetsSrcPath, 'password.html'),
