@@ -800,59 +800,16 @@ namespace stream {
       return -1;
     }
 
-    std::string payload;
-    if (msg.type == platf::gamepad_feedback_e::rumble || msg.type == platf::gamepad_feedback_e::rumble_triggers || msg.type == platf::gamepad_feedback_e::set_motion_event_state) {
-      // Vessel: rumble + motion-event passthrough stripped. Ignore feedback of
-      // these types and do not encode a wire frame. The opcodes
-      // (IDX_RUMBLE_DATA, IDX_RUMBLE_TRIGGER_DATA, IDX_SET_MOTION_EVENT) remain
-      // in the protocol table as deprecated placeholders for wire-format
-      // compatibility with stock Moonlight clients.
-      return 0;
-    } else if (msg.type == platf::gamepad_feedback_e::set_rgb_led) {
-      control_set_rgb_led_t plaintext;
-      plaintext.header.type = packetTypes[IDX_SET_RGB_LED];
-      plaintext.header.payloadLength = sizeof(plaintext) - sizeof(control_header_v2);
-
-      auto &data = msg.data.rgb_led;
-
-      plaintext.id = util::endian::little(msg.id);
-      plaintext.r = data.r;
-      plaintext.g = data.g;
-      plaintext.b = data.b;
-
-      BOOST_LOG(verbose) << "RGB: "sv << msg.id << " :: "sv << util::hex(data.r).to_string_view() << util::hex(data.g).to_string_view() << util::hex(data.b).to_string_view();
-      std::array<std::uint8_t, sizeof(control_encrypted_t) + crypto::cipher::round_to_pkcs7_padded(sizeof(plaintext)) + crypto::cipher::tag_size>
-        encrypted_payload;
-
-      payload = encode_control(session, util::view(plaintext), encrypted_payload);
-    } else if (msg.type == platf::gamepad_feedback_e::set_adaptive_triggers) {
-      control_adaptive_triggers_t plaintext;
-      plaintext.header.type = packetTypes[IDX_SET_ADAPTIVE_TRIGGERS];
-      plaintext.header.payloadLength = sizeof(plaintext) - sizeof(control_header_v2);
-
-      plaintext.id = util::endian::little(msg.id);
-      plaintext.event_flags = msg.data.adaptive_triggers.event_flags;
-      plaintext.type_left = msg.data.adaptive_triggers.type_left;
-      std::ranges::copy(msg.data.adaptive_triggers.left, plaintext.left);
-      plaintext.type_right = msg.data.adaptive_triggers.type_right;
-      std::ranges::copy(msg.data.adaptive_triggers.right, plaintext.right);
-
-      std::array<std::uint8_t, sizeof(control_encrypted_t) + crypto::cipher::round_to_pkcs7_padded(sizeof(plaintext)) + crypto::cipher::tag_size>
-        encrypted_payload;
-
-      payload = encode_control(session, util::view(plaintext), encrypted_payload);
-    } else {
-      BOOST_LOG(error) << "Unknown gamepad feedback message type"sv;
-      return -1;
-    }
-
-    if (session->broadcast_ref->control_server.send(payload, session->control.peer)) {
-      TUPLE_2D(port, addr, platf::from_sockaddr_ex((sockaddr *) &session->control.peer->address.address));
-      BOOST_LOG(warning) << "Couldn't send gamepad feedback to ["sv << addr << ':' << port << ']';
-
-      return -1;
-    }
-
+    // Vessel: gamepad feedback passthrough stripped wholesale. The host does
+    // not emit rumble, rumble triggers, motion-event state, RGB LED, or
+    // adaptive-trigger control frames to clients. The opcodes
+    // (IDX_RUMBLE_DATA, IDX_RUMBLE_TRIGGER_DATA, IDX_SET_MOTION_EVENT,
+    // IDX_SET_RGB_LED, IDX_SET_ADAPTIVE_TRIGGERS) remain in the protocol
+    // table as deprecated placeholders for wire-format compatibility with
+    // stock Moonlight clients. Productivity workloads have no use for any
+    // of this; gamepad emulation exits in a follow-up PR.
+    (void) session;
+    (void) msg;
     return 0;
   }
 
