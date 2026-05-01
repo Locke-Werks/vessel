@@ -436,6 +436,15 @@ namespace stream {
       net::peer_t peer;
       std::uint32_t seq;
 
+      // Vessel: high-water mark on incoming control-frame sequence numbers.
+      // ENet provides reliable+ordered delivery, so the sequence stamped
+      // into control_encrypted_t::seq must be strictly monotonically
+      // increasing. Any incoming frame whose seq is at or below the high-
+      // water mark is dropped as a replay (spec: docs/AUDIO_DEMAND_SPEC.md
+      // §6.5). int64_t lets -1 mean "no frame seen yet" so the first
+      // frame at seq=0 passes.
+      std::int64_t last_incoming_seq {-1};
+
       platf::feedback_queue_t feedback_queue;
       safe::mail_raw_t::event_t<video::hdr_info_t> hdr_queue;
     } control;
@@ -1361,6 +1370,20 @@ namespace stream {
         BOOST_LOG(warning) << "Control: Runt packet"sv;
         return;
       }
+
+      // Vessel replay protection: drop frames whose seq is at or below the
+      // last accepted seq. ENet delivers control frames in order over a
+      // reliable channel, so a non-strictly-increasing seq is either a
+      // bug, packet replay, or the peer being malicious. Reject before
+      // decrypt — the AEAD tag check would catch tampered frames anyway,
+      // but skipping the cipher work for a known-bad seq is cheaper.
+      // Spec: docs/AUDIO_DEMAND_SPEC.md §6.5.
+      if (static_cast<std::int64_t>(seq) <= session->control.last_incoming_seq) {
+        BOOST_LOG(warning) << "Control: replay drop seq=" << seq
+                           << " high-water=" << session->control.last_incoming_seq;
+        return;
+      }
+      session->control.last_incoming_seq = static_cast<std::int64_t>(seq);
 
       auto tagged_cipher_length = length - 4;
       std::string_view tagged_cipher {(char *) header->payload(), (size_t) tagged_cipher_length};
