@@ -72,3 +72,9 @@ docs/private/
 
 # Phase 0 spike code — throwaway harnesses, not part of the deliverable
 spike/
+
+# host/third-party — Windows junction pointing at host/third_party/apollo_upstream/third-party
+# Content lives in the submodule; the junction exists so Apollo's relative
+# "third-party/..." cmake paths resolve from host/ without patches.
+host/third-party
+host/third-party/

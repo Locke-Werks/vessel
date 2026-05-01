@@ -130,7 +130,28 @@ vessel/
     └── moonlight-qt/               ← shallow Moonlight-qt clone for the protocol walk
 ```
 
-`host/src/`, `host/cmake/`, `host/CMakeLists.txt`, `clients/`, `drivers/`, `shared/`, `installer/`, `ci/` are **not yet populated** — they land in subsequent Phase 1.x and Phase 2.x steps as the fork crystallizes.
+After Phase 1.2 stage 3, the `host/` tree is populated:
+
+```
+host/
+├── CMakeLists.txt                  ← top-level orchestrator (forked from Apollo)
+├── LICENSE                         ← duplicate of root LICENSE — cmake expects it here
+├── apollo.{ico,png,svg,icns}       ← Apollo branding placeholders, replaced in Phase 1.4 (Specter Point restyle)
+├── package.json, vite.config.js    ← WebUI build (Vite + Vue)
+├── package-lock.json               ← committed for reproducible WebUI builds
+├── cmake/                          ← forked build config (find_package, target setup, packaging)
+├── src/                            ← forked source (still flat, Apollo's layout — reorganization in Phase 1.3+)
+├── src_assets/                     ← embedded assets (icons, shaders, etc.) — replaced/restyled in Phase 1.4
+├── tests/                          ← test scaffold from Apollo
+├── tools/                          ← sunshinesvc, audio-info helpers
+├── third-party/                    ← Windows junction → host/third_party/apollo_upstream/third-party (gitignored, build-only)
+└── third_party/
+    └── apollo_upstream/            ← submodule, pinned at dd99a82
+```
+
+`clients/`, `drivers/`, `shared/`, `installer/`, `ci/` remain **not yet populated** — they land in Phase 2 / Phase 3 / Phase 5.
+
+The `host/third-party` junction (Windows directory junction, gitignored) exists so Apollo's relative `third-party/...` cmake paths resolve from `host/` without us patching every reference. The actual content lives in the submodule.
 
 ---
 
@@ -138,7 +159,40 @@ vessel/
 
 Apollo's documented Windows build path is **MSYS2 UCRT64 + MinGW-W64 + ninja**. Apollo's `cmake/dependencies/windows.cmake` hardcodes MinGW static-library naming (`libMinHook.a`), so MSVC + vcpkg requires a CMake patch to coexist — diverging from upstream day one is the wrong move for Phase 1.
 
-Phase 1.2 stage 2 installs MSYS2 + the package set listed in `host/third_party/apollo_upstream/docs/building.md`, then verifies the upstream submodule itself builds clean before any forking begins. That clean baseline becomes the reference for "did our fork break the build?" in Phase 1.3 onward.
+Phase 1.2 stage 2 installed MSYS2 + the Apollo dep package set, then verified upstream Apollo from the submodule builds clean (after patching three real upstream bugs documented in `docs/spike/apollo_build_notes.md`).
+
+Phase 1.2 stage 3 carved the source into `host/`. The same three permanent fixes are applied in `host/src/video.cpp` and `host/cmake/dependencies/common.cmake`. The submodule itself is reverted to its pristine pinned state and is reference-only.
+
+To build from scratch on a fresh checkout:
+
+```bash
+# Inside MSYS2 UCRT64 shell (or bash with MSYSTEM=UCRT64)
+cd host
+cmake -B build -G Ninja -S . \
+  -DCUDA_FAIL_ON_MISSING=OFF \
+  -DBUILD_DOCS=OFF \
+  -DBUILD_TESTS=OFF \
+  -DCMAKE_BUILD_TYPE=Release
+ninja -C build
+# Output: build/sunshine.exe (~57 MB)
+```
+
+The host/third-party junction must exist before configure. On Windows:
+
+```bash
+cd host
+cmd /c "mklink /J third-party third_party\apollo_upstream\third-party"
+```
+
+This is a one-time setup step on a fresh clone; the junction does not survive cross-OS checkouts.
+
+---
+
+## License-header policy for carved Apollo code
+
+CONVENTIONS.md mandates the GPLv3 Vessel header on every first-party source file. The carved Apollo code in `host/src/` originally has no per-file headers (Apollo relies on the project-root LICENSE). For Phase 1.2 stage 3 the carved files keep their original state — adding Vessel headers en masse to ~50 unmodified Apollo files is overreach.
+
+**Policy:** when we substantially modify a file in `host/src/` (Phase 1.3 strip, Phase 2 audio rework, etc.), we add the Vessel header at that point. Files we author from scratch (Larynx, future modules) get the header at creation. The CI license-check (Phase 1.5) skips files in `host/src/` initially via an exclusion list, removed gradually as files cross the modification threshold.
 
 ---
 
@@ -146,7 +200,6 @@ Phase 1.2 stage 2 installs MSYS2 + the package set listed in `host/third_party/a
 
 This doc is updated whenever component boundaries change. Notable events that trigger a revision:
 
-- Phase 1.2 stage 2 closes (move build details into a "Build" section)
 - Phase 1.3 closes (component map updates as gaming features come out)
 - Phase 2.1 lands Diaphragm (new component)
 - Phase 2.3 lands Larynx (new component, demand bridge active)
