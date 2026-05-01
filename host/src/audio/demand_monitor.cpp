@@ -201,6 +201,11 @@ namespace audio {
      * Walk pending sessions, promote any that have held Active for the
      * full debounce window. Called from the STA pump every iteration
      * (~20 ms cadence). Caller holds _sessions_mutex.
+     *
+     * Latency harness: logs (now - pending_at) per promotion. That value is
+     * "WASAPI event → Larynx callback fires" — DEBOUNCE_WINDOW (50 ms) + tick
+     * polling lag (0–20 ms). Spec §7 budget for the host portion is < 100 ms;
+     * grep `Larynx-detect-lat=` to aggregate samples.
      */
     void tick_debounce_locked() {
       if (_pending_active.empty()) return;
@@ -208,7 +213,12 @@ namespace audio {
       for (auto it = _pending_active.begin(); it != _pending_active.end(); ) {
         if (now - it->second >= DEBOUNCE_WINDOW) {
           const auto pid = it->first;
+          const auto detect_lat_ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(now - it->second).count();
           it = _pending_active.erase(it);
+          BOOST_LOG(info) << "Larynx-detect-lat=" << detect_lat_ms
+                          << "ms pid=" << pid
+                          << " (debounce=" << DEBOUNCE_WINDOW.count() << "ms + tick)";
           promote_pending_locked(pid);
         } else {
           ++it;

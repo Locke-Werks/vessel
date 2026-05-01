@@ -959,6 +959,10 @@ namespace stream {
       ::audio::demand_state_e state {::audio::demand_state_e::idle};
       std::uint8_t reason_code {0};
       std::uint8_t proc_count {0};
+      // Latency harness: when broadcast_demand_state_change last
+      // updated this cache. emit_demand_change_to_sessions reads it
+      // to log "broadcast → wire" latency (spec §7).
+      std::chrono::steady_clock::time_point decided_at {};
     };
 
     std::mutex _demand_mutex;
@@ -987,9 +991,10 @@ namespace stream {
   void broadcast_demand_state_change(::audio::demand_state_e state,
                                      std::uint8_t reason_code,
                                      std::uint8_t proc_count) {
+    const auto now = std::chrono::steady_clock::now();
     std::lock_guard<std::mutex> lock(_demand_mutex);
     const auto was_idle = (_demand_current.state == ::audio::demand_state_e::idle);
-    _demand_current = {state, reason_code, proc_count};
+    _demand_current = {state, reason_code, proc_count, now};
 
     // Stamp the demand-active timestamp on the idle -> non-idle edge.
     // Spec §3.1 MIC_DEMAND_HEARTBEAT.active_for_ms is "the duration the
@@ -997,7 +1002,7 @@ namespace stream {
     // counting. On non-idle -> idle we leave the stamp stale; the
     // heartbeat path checks state first.
     if (was_idle && state != ::audio::demand_state_e::idle) {
-      _demand_active_since = std::chrono::steady_clock::now();
+      _demand_active_since = now;
       _last_heartbeat_at = _demand_active_since;
     }
   }
@@ -1060,9 +1065,27 @@ namespace stream {
         current.state == ::audio::demand_state_e::idle ? "STOP" :
         current.state == ::audio::demand_state_e::anticipating ? "START" :
         "START(active)";
-      BOOST_LOG(info) << "Larynx: synced MIC_DEMAND_" << name
-                      << " to " << sync_succeeded << "/" << sync_attempted
-                      << " sessions (" << skipped_no_cap << " legacy skipped)";
+      // Latency harness: time from broadcast_demand_state_change updating
+      // the cache to the moment send_mic_demand_* returned for the last
+      // session in this batch. Includes per-session encrypt + ENet enqueue
+      // costs. Combined with Larynx-detect-lat= (above) and the fixed 50 ms
+      // debounce, this gives the host-side budget against spec §7 (<100 ms).
+      // Grep `Larynx-emit-lat=` to aggregate samples; only logged when
+      // sync_attempted > 0 because skipped_no_cap alone has no decided_at
+      // delta worth measuring.
+      if (sync_attempted > 0) {
+        const auto emit_lat_ms =
+          std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - current.decided_at).count();
+        BOOST_LOG(info) << "Larynx-emit-lat=" << emit_lat_ms
+                        << "ms MIC_DEMAND_" << name
+                        << " to " << sync_succeeded << "/" << sync_attempted
+                        << " sessions (" << skipped_no_cap << " legacy skipped)";
+      } else {
+        BOOST_LOG(info) << "Larynx: MIC_DEMAND_" << name
+                        << " no eligible sessions ("
+                        << skipped_no_cap << " legacy skipped)";
+      }
     }
   }
 
