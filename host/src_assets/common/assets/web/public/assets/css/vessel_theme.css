@@ -1,0 +1,202 @@
+/*
+ * Vessel theme — Bootstrap overrides mapping the Specter Point design tokens
+ * onto the WebUI's existing Bootstrap (vue + @lizardbyte/shared-web) base.
+ *
+ * Loaded after Bootstrap and apollo.css so these wins.
+ *
+ * Phase 1.4 foundation. Subsequent PRs:
+ *   - Lucide icons replacing FontAwesome
+ *   - Sidebar restructure to portal pattern (260px sticky, group labels, red-tinted active pill)
+ *   - Page-by-page restyle to eyebrow + H2 pattern
+ *   - Voice sweep across every string and locale entry
+ *   - Removal of broken pages (apps, gamepad mapping)
+ *
+ * Specter Point rules enforced here:
+ *   - Sharp corners only (border-radius 2px). No medium radii (8/12/16px).
+ *   - Red-glow shadows only. No neutral drop shadows.
+ *   - Black surfaces with red accent. No blue / purple / teal / orange.
+ *   - Chakra Petch headings, Outfit body, monospace labels.
+ */
+
+/* ── Bootstrap variable overrides ── */
+
+:root,
+[data-bs-theme="dark"],
+[data-bs-theme="light"] {
+  /* Surfaces — solid black, no gradient */
+  --bs-body-bg:               var(--bg-0);
+  --bs-body-color:            var(--fg-2);
+  --bs-emphasis-color:        var(--fg-1);
+  --bs-secondary-bg:          var(--bg-1);
+  --bs-tertiary-bg:           var(--bg-2);
+  --bs-secondary-color:       var(--fg-3);
+  --bs-tertiary-color:        var(--fg-4);
+
+  /* Accent — Specter Point red */
+  --bs-primary:               var(--sp-red);
+  --bs-primary-rgb:           255, 0, 0;
+  --bs-primary-text-emphasis: var(--sp-white);
+  --bs-primary-bg-subtle:     var(--sp-red-subtle);
+  --bs-primary-border-subtle: var(--sp-red-20);
+
+  /* Status colors map to semantic tokens */
+  --bs-success:               var(--success);
+  --bs-success-rgb:           0, 204, 102;
+  --bs-warning:               var(--warning);
+  --bs-warning-rgb:           255, 184, 0;
+  --bs-danger:                var(--danger);
+  --bs-danger-rgb:            255, 0, 0;
+  --bs-info:                  var(--info);
+  --bs-info-rgb:              0, 136, 255;
+
+  /* Hairlines */
+  --bs-border-color:          var(--sp-border);
+  --bs-border-color-translucent: rgba(255, 255, 255, 0.08);
+
+  /* Sharp corners, end of discussion */
+  --bs-border-radius:         2px;
+  --bs-border-radius-sm:      2px;
+  --bs-border-radius-lg:      2px;
+  --bs-border-radius-xl:      2px;
+  --bs-border-radius-2xl:     2px;
+  --bs-border-radius-pill:    2px;
+
+  /* Type */
+  --bs-body-font-family:      var(--font-body);
+  --bs-body-font-size:        15px;
+  --bs-body-font-weight:      400;
+  --bs-body-line-height:      1.5;
+
+  /* Links */
+  --bs-link-color:            var(--sp-red);
+  --bs-link-color-rgb:        255, 0, 0;
+  --bs-link-hover-color:      var(--sp-red-dark);
+}
+
+/* ── Type system ── */
+
+body {
+  font-family: var(--font-body);
+  background: var(--bg-0);
+  color: var(--fg-2);
+}
+
+h1, h2, h3, h4, h5, h6,
+.h1, .h2, .h3, .h4, .h5, .h6 {
+  font-family: var(--font-heading);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--fg-1);
+}
+
+code, kbd, pre, samp,
+.font-monospace {
+  font-family: var(--font-mono);
+}
+
+/* ── Sharp corners override (in case Bootstrap variables miss something) ── */
+
+.btn,
+.card,
+.dropdown-menu,
+.modal-content,
+.alert,
+.form-control,
+.form-select,
+.input-group-text,
+.list-group-item,
+.nav-link,
+.nav-tabs,
+.nav-pills .nav-link,
+.badge,
+.toast,
+.popover,
+.tooltip {
+  border-radius: 2px !important;
+}
+
+/* ── Shadows: kill neutral drops, red-glow only on focus / active ── */
+
+.btn:focus,
+.btn:focus-visible,
+.form-control:focus,
+.form-select:focus {
+  box-shadow: 0 0 0 0.2rem var(--sp-red-glow) !important;
+  border-color: var(--sp-red) !important;
+}
+
+.card,
+.modal-content,
+.dropdown-menu,
+.toast {
+  box-shadow: none;
+  border: 1px solid var(--bs-border-color);
+}
+
+/* ── Buttons: solid red primary, no gradient ── */
+
+.btn-primary {
+  background-color: var(--sp-red);
+  border-color: var(--sp-red);
+  color: var(--sp-white);
+  font-family: var(--font-heading);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.btn-primary:hover,
+.btn-primary:focus,
+.btn-primary:active {
+  background-color: var(--sp-red-dark);
+  border-color: var(--sp-red-dark);
+  color: var(--sp-white);
+}
+
+/* ── Cards: dark surface, hairline border ── */
+
+.card {
+  background: var(--bg-2);
+  border: 1px solid var(--bs-border-color);
+  color: var(--fg-2);
+}
+
+.card-header,
+.card-footer {
+  background: var(--bg-1);
+  border-color: var(--bs-border-color);
+}
+
+/* ── Forms: dark inputs, sharp focus ── */
+
+.form-control,
+.form-select {
+  background: var(--bg-2);
+  border: 1px solid var(--bs-border-color);
+  color: var(--fg-1);
+}
+
+.form-control::placeholder {
+  color: var(--fg-4);
+}
+
+/* ── Nav: clean, no underlines, red active state ── */
+
+.nav-link {
+  color: var(--fg-3);
+}
+
+.nav-link:hover,
+.nav-link.active {
+  color: var(--sp-red);
+}
+
+.nav-tabs {
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+.nav-tabs .nav-link.active {
+  background: var(--bg-2);
+  border-color: var(--bs-border-color) var(--bs-border-color) var(--bg-2);
+  color: var(--sp-red);
+}
