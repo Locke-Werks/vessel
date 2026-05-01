@@ -1,0 +1,133 @@
+# Vessel host build — Windows MSYS2 UCRT64
+#
+# Builds host/sunshine.exe on every push to main and every PR. Mirrors the
+# local dev environment documented in BUILD_PLAN.md / CONVENTIONS.md:
+# MSYS2 UCRT64 with mingw-w64 GCC, ninja, OpenSSL, Boost (FetchContent
+# fallback), and the Apollo upstream submodule providing third-party deps.
+#
+# Why no test step yet: there are no unit tests in host/ at the time this
+# workflow lands. Phase 1.5 follow-up adds gtest scaffolding and turns the
+# build job into build-then-test.
+
+name: Host build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Cancel an in-flight build when a new commit lands on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-host:
+    name: Windows host (MSYS2 UCRT64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - name: Checkout repo with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          # The Apollo upstream submodule + its build-deps submodule pull a
+          # fair amount of LFS-style content. Shallow checkout is enough —
+          # CI doesn't need full history.
+          fetch-depth: 1
+
+      - name: Set up Node.js (for WebUI build)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: host/package-lock.json
+
+      - name: Set up MSYS2 UCRT64
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          # Inherit the Windows PATH so MSYS2 shell can resolve Node.js
+          # (set up by actions/setup-node above). cmake/targets/common.cmake
+          # uses find_program(NPM npm REQUIRED) to drive the WebUI build.
+          path-type: inherit
+          install: >-
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-miniupnpc
+            mingw-w64-ucrt-x86_64-MinHook
+            mingw-w64-ucrt-x86_64-opus
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-cppwinrt
+            mingw-w64-ucrt-x86_64-libvpl
+            mingw-w64-ucrt-x86_64-icu
+
+      # FetchContent pulls Boost (~150 MB) on first run. Cache the _deps
+      # directory keyed off the file that pins the Boost version so the
+      # cache invalidates only when we bump it.
+      - name: Cache CMake _deps (Boost FetchContent)
+        uses: actions/cache@v4
+        with:
+          path: host/build/_deps
+          key: ${{ runner.os }}-deps-${{ hashFiles('host/cmake/dependencies/Boost_Sunshine.cmake') }}
+          restore-keys: |
+            ${{ runner.os }}-deps-
+
+      # Apollo's CMakeLists.txt resolves third-party paths as
+      # `third-party/...` relative to host/. The actual content lives in
+      # the apollo_upstream submodule under host/third_party/apollo_upstream/
+      # third-party/. Local dev uses a Windows directory junction to bridge
+      # the two; CI recreates the same junction so cmake's relative paths
+      # work without patching upstream.
+      - name: Recreate host/third-party junction
+        shell: pwsh
+        run: |
+          $link = "host/third-party"
+          # PowerShell's New-Item -ItemType Junction requires an absolute target path.
+          $target = (Resolve-Path "host/third_party/apollo_upstream/third-party").Path
+          if (Test-Path $link) {
+            Write-Host "Junction already exists; leaving alone."
+          } else {
+            New-Item -ItemType Junction -Path $link -Target $target | Out-Null
+            Write-Host "Created junction $link -> $target"
+          }
+
+      - name: CMake configure
+        working-directory: host
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSUNSHINE_ENABLE_TRAY=ON
+
+      - name: Build sunshine
+        working-directory: host/build
+        run: |
+          ninja sunshine
+
+      - name: Show binary info
+        working-directory: host/build
+        run: |
+          ls -la sunshine.exe
+          file sunshine.exe || true
+
+      - name: Upload sunshine.exe artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sunshine-windows-ucrt64
+          path: host/build/sunshine.exe
+          if-no-files-found: error
+          retention-days: 14
