@@ -445,7 +445,6 @@ namespace stream {
       // frame at seq=0 passes.
       std::int64_t last_incoming_seq {-1};
 
-      platf::feedback_queue_t feedback_queue;
       safe::mail_raw_t::event_t<video::hdr_info_t> hdr_queue;
     } control;
 
@@ -838,32 +837,6 @@ namespace stream {
     }
 
     return replaced;
-  }
-
-  /**
-   * @brief Pass gamepad feedback data back to the client.
-   * @param session The session object.
-   * @param msg The message to pass.
-   * @return 0 on success.
-   */
-  int send_feedback_msg(session_t *session, platf::gamepad_feedback_msg_t &msg) {
-    if (!session->control.peer) {
-      BOOST_LOG(warning) << "Couldn't send gamepad feedback data, still waiting for PING from Moonlight"sv;
-      // Still waiting for PING from Moonlight
-      return -1;
-    }
-
-    // Vessel: gamepad feedback passthrough stripped wholesale. The host does
-    // not emit rumble, rumble triggers, motion-event state, RGB LED, or
-    // adaptive-trigger control frames to clients. The opcodes
-    // (IDX_RUMBLE_DATA, IDX_RUMBLE_TRIGGER_DATA, IDX_SET_MOTION_EVENT,
-    // IDX_SET_RGB_LED, IDX_SET_ADAPTIVE_TRIGGERS) remain in the protocol
-    // table as deprecated placeholders for wire-format compatibility with
-    // stock Moonlight clients. Productivity workloads have no use for any
-    // of this; gamepad emulation exits in a follow-up PR.
-    (void) session;
-    (void) msg;
-    return 0;
   }
 
   int send_hdr_mode(session_t *session, video::hdr_info_t hdr_info) {
@@ -1490,13 +1463,6 @@ namespace stream {
           if (!session->control.peer) {
             has_session_awaiting_peer = true;
           } else {
-            auto &feedback_queue = session->control.feedback_queue;
-            while (feedback_queue->peek()) {
-              auto feedback_msg = feedback_queue->pop();
-
-              send_feedback_msg(session, *feedback_msg);
-            }
-
             auto &hdr_queue = session->control.hdr_queue;
             while (session->control.peer && hdr_queue->peek()) {
               auto hdr_info = hdr_queue->pop();
@@ -2495,7 +2461,6 @@ namespace stream {
       session->config = config;
 
       session->control.connect_data = launch_session.control_connect_data;
-      session->control.feedback_queue = mail->queue<platf::gamepad_feedback_msg_t>(mail::gamepad_feedback);
       session->control.hdr_queue = mail->event<video::hdr_info_t>(mail::hdr);
       session->control.legacy_input_enc_iv = launch_session.iv;
       session->control.cipher = crypto::cipher::gcm_t {
