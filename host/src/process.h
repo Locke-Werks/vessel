@@ -86,7 +86,6 @@ namespace proc {
     std::string output;
     std::string image_path;
     std::string id;
-    std::string gamepad;
     bool elevated;
     bool auto_detach;
     bool wait_all;

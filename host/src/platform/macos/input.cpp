@@ -298,19 +298,6 @@ const KeyCodeMap kKeyCodesMap[] = {
     BOOST_LOG(info) << "unicode: Unicode input not yet implemented for MacOS."sv;
   }
 
-  int alloc_gamepad(input_t &input, const gamepad_id_t &id, const gamepad_arrival_t &metadata, feedback_queue_t feedback_queue) {
-    BOOST_LOG(info) << "alloc_gamepad: Gamepad not yet implemented for MacOS."sv;
-    return -1;
-  }
-
-  void free_gamepad(input_t &input, int nr) {
-    BOOST_LOG(info) << "free_gamepad: Gamepad not yet implemented for MacOS."sv;
-  }
-
-  void gamepad_update(input_t &input, int nr, const gamepad_state_t &gamepad_state) {
-    BOOST_LOG(info) << "gamepad: Gamepad not yet implemented for MacOS."sv;
-  }
-
   // returns current mouse location:
   util::point_t get_mouse_loc(input_t &input) {
     // Creating a new event every time to avoid any reuse risk
@@ -494,33 +481,6 @@ const KeyCodeMap kKeyCodesMap[] = {
     // Unimplemented feature - platform_caps::pen_touch
   }
 
-  /**
-   * @brief Sends a gamepad touch event to the OS.
-   * @param input The global input context.
-   * @param touch The touch event.
-   */
-  void gamepad_touch(input_t &input, const gamepad_touch_t &touch) {
-    // Unimplemented feature - platform_caps::controller_touch
-  }
-
-  /**
-   * @brief Sends a gamepad motion event to the OS.
-   * @param input The global input context.
-   * @param motion The motion event.
-   */
-  void gamepad_motion(input_t &input, const gamepad_motion_t &motion) {
-    // Unimplemented
-  }
-
-  /**
-   * @brief Sends a gamepad battery event to the OS.
-   * @param input The global input context.
-   * @param battery The battery event.
-   */
-  void gamepad_battery(input_t &input, const gamepad_battery_t &battery) {
-    // Unimplemented
-  }
-
   input_t input() {
     input_t result {new macos_input_t()};
 
@@ -575,14 +535,6 @@ const KeyCodeMap kKeyCodesMap[] = {
     CFRelease(input->mouse_event);
 
     delete input;
-  }
-
-  std::vector<supported_gamepad_t> &supported_gamepads(input_t *input) {
-    static std::vector gamepads {
-      supported_gamepad_t {"", false, "gamepads.macos_not_implemented"}
-    };
-
-    return gamepads;
   }
 
   /**

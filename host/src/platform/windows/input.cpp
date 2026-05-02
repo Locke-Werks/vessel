@@ -788,27 +788,4 @@ namespace platf {
 
     return caps;
   }
-
-  // Vessel: gamepad emulation stripped wholesale. The platform interface
-  // still declares these functions in src/platform/common.h because callers
-  // in src/input.cpp and src/config.cpp have not yet been cleaned up. The
-  // stubs below satisfy the linker; they are no-ops at runtime.
-  // Follow-up cleanup PR strips both the call sites and these stubs.
-  int alloc_gamepad(input_t &, const gamepad_id_t &, const gamepad_arrival_t &, feedback_queue_t) { return -1; }
-  void free_gamepad(input_t &, int) {}
-  void gamepad_update(input_t &, int, const gamepad_state_t &) {}
-  void gamepad_touch(input_t &, const gamepad_touch_t &) {}
-  void gamepad_motion(input_t &, const gamepad_motion_t &) {}
-  void gamepad_battery(input_t &, const gamepad_battery_t &) {}
-
-  std::vector<supported_gamepad_t> &supported_gamepads(input_t *) {
-    // Vessel: gamepads are stripped, but config.cpp's default-input initializer
-    // calls .front() on this list. Keep one placeholder entry so the
-    // initializer does not crash. The "auto" name matches Apollo's existing
-    // sentinel for "platform decides".
-    static std::vector<supported_gamepad_t> placeholder {
-      supported_gamepad_t {"auto", false, "gamepads-stripped-from-vessel"},
-    };
-    return placeholder;
-  }
 }  // namespace platf
