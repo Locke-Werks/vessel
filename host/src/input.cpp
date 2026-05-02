@@ -9,7 +9,7 @@
 
 /**
  * @file src/input.cpp
- * @brief Definitions for gamepad, keyboard, and mouse input handling.
+ * @brief Definitions for keyboard, mouse, touch, and pen input handling.
  */
 #include <cstdint>
 extern "C" {
@@ -18,7 +18,6 @@ extern "C" {
 }
 
 // standard includes
-#include <bitset>
 #include <chrono>
 #include <cmath>
 #include <list>
@@ -58,23 +57,6 @@ namespace input {
   constexpr auto VKEY_MENU = 0x12;
   constexpr auto VKEY_LMENU = 0xA4;
   constexpr auto VKEY_RMENU = 0xA5;
-
-  template<std::size_t N>
-  int alloc_id(std::bitset<N> &gamepad_mask) {
-    for (int x = 0; x < gamepad_mask.size(); ++x) {
-      if (!gamepad_mask[x]) {
-        gamepad_mask[x] = true;
-        return x;
-      }
-    }
-
-    return -1;
-  }
-
-  template<std::size_t N>
-  void free_id(std::bitset<N> &gamepad_mask, int id) {
-    gamepad_mask[id] = false;
-  }
 
   typedef uint32_t key_press_id_t;
 

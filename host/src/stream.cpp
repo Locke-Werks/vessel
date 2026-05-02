@@ -184,14 +184,11 @@ namespace stream {
     std::uint32_t ec;
   };
 
-  // Vessel: control_rumble_t, control_rumble_triggers_t,
-  // control_set_motion_event_t, control_set_rgb_led_t, and
-  // control_adaptive_triggers_t structs were removed when their
-  // gamepad_feedback send paths were stripped (Phase 1.3 strip 6).
-  // Their opcodes (IDX_RUMBLE_DATA, IDX_RUMBLE_TRIGGER_DATA,
-  // IDX_SET_MOTION_EVENT, IDX_SET_RGB_LED, IDX_SET_ADAPTIVE_TRIGGERS)
-  // remain as deprecated entries in the protocol packetTypes table to
-  // preserve wire-format compatibility with stock Moonlight clients.
+  // Vessel: gamepad-feedback opcodes (IDX_RUMBLE_DATA, IDX_RUMBLE_TRIGGER_DATA,
+  // IDX_SET_MOTION_EVENT, IDX_SET_RGB_LED, IDX_SET_ADAPTIVE_TRIGGERS) remain
+  // as deprecated entries in the packetTypes table to preserve wire-format
+  // compatibility with stock Moonlight clients. The matching wire structs and
+  // send paths were stripped end-to-end in PRs #33–#35.
 
   struct control_hdr_mode_t {
     control_header_v2 header;
