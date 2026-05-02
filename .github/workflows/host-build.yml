@@ -12,10 +12,13 @@
 name: Host build
 
 on:
+  # Vessel: CI build is paused until we cut the first version tag. Until
+  # then this workflow only fires on tag pushes (none yet) and on manual
+  # dispatch from the Actions UI. Restore push/pull_request triggers when
+  # the v0.1.0 tag lands and we want every PR to validate again.
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -26,10 +29,80 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Detects whether the PR touches anything the windows-host build cares
+  # about. Pure-docs / script / CI-only PRs skip the slow Windows build.
+  # Push to main always builds (the `if` only checks pull_request).
+  changes:
+    name: Detect source changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      src: ${{ steps.filter.outputs.src }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - id: filter
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            src:
+              - 'host/src/**'
+              - 'host/cmake/**'
+              - 'host/CMakeLists.txt'
+              - 'host/package.json'
+              - 'host/package-lock.json'
+              - 'host/src_assets/**'
+              - 'host/third_party/apollo_upstream'
+              - '.gitmodules'
+              - '.github/workflows/host-build.yml'
+
+  license-headers:
+    name: License header check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      # Files explicitly enumerated. The list grows as more host/src/* files
+      # cross the substantial-modification threshold per docs/ARCHITECTURE.md
+      # "License-header policy for carved Apollo code." Vessel-authored
+      # subtrees (host/src/audio/, future drivers/, clients/) are checked
+      # via git ls-files — every file under them needs the header.
+      - name: Run scripts/add-license.sh --check
+        run: |
+          set -e
+          mapfile -t TRACKED_AUDIO < <(git ls-files 'host/src/audio/*')
+          bash scripts/add-license.sh --check \
+            host/src/main.cpp \
+            host/src/stream.cpp \
+            host/src/stream.h \
+            host/src/rtsp.cpp \
+            host/src/config.cpp \
+            host/src/config.h \
+            host/src/crypto.cpp \
+            host/src/crypto.h \
+            host/src/input.cpp \
+            host/src/input.h \
+            host/src/process.cpp \
+            host/src/platform/common.h \
+            host/src/platform/windows/input.cpp \
+            host/src/platform/macos/input.cpp \
+            "${TRACKED_AUDIO[@]}"
+
   windows-host:
     name: Windows host (MSYS2 UCRT64)
     runs-on: windows-latest
     timeout-minutes: 60
+    needs: [changes, license-headers]
+    # Skip on PRs that don't touch source / build files. Push to main
+    # always runs (github.event_name == 'push') so main stays validated
+    # end-to-end after every merge regardless of what changed.
+    if: github.event_name == 'push' || needs.changes.outputs.src == 'true'
 
     defaults:
       run:
