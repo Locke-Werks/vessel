@@ -1,0 +1,124 @@
+// Vessel — productivity remote desktop
+// Copyright (C) 2026 Locke Werks
+//
+// This program is free software: you can redistribute it and/or modify
+// it under the terms of the GNU General Public License as published by
+// the Free Software Foundation, version 3.
+//
+// Distributed without warranty; see LICENSE for details.
+
+// vessel-test-client — minimal CLI counterparty for the Vessel host's
+// demand-bridge protocol. See ../README.md for the staged roadmap; this
+// file is the Stage 1 skeleton that establishes the project shape.
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <string_view>
+
+namespace {
+
+  struct cli_options_t {
+    std::string host = "127.0.0.1";
+    std::uint16_t port = 47984;        // Apollo / Sunshine HTTP port
+    std::string state_dir;             // Where to persist pairing creds across runs
+    bool show_help = false;
+    bool show_version = false;
+    std::string subcommand;            // pair | listen | respond | (empty = help)
+  };
+
+  void print_help() {
+    std::puts(
+      "vessel-test-client — Vessel protocol validation tool\n"
+      "\n"
+      "Usage:\n"
+      "  vessel-test-client [global-opts] <subcommand> [subcommand-opts]\n"
+      "\n"
+      "Global options:\n"
+      "  --host <addr>          Host address (default 127.0.0.1)\n"
+      "  --port <port>          HTTP port on host (default 47984; Vessel default 48984)\n"
+      "  --state-dir <path>     Where to persist pairing creds (default $TMPDIR/vessel-test-client)\n"
+      "  --help, -h             This message\n"
+      "  --version              Print version and exit\n"
+      "\n"
+      "Subcommands (planned, see README roadmap):\n"
+      "  pair                   Run the pairing handshake against the host (Stage 2)\n"
+      "  listen                 Open the control channel and print MIC_DEMAND_* frames (Stage 4)\n"
+      "  respond <state>        Send MIC_AVAIL_READY|DEGRADED|NONE (Stage 5)\n"
+      "\n"
+      "Stage 1 (this build): only --help and --version are wired up.\n"
+    );
+  }
+
+  int parse_cli(int argc, char *argv[], cli_options_t &out) {
+    for (int i = 1; i < argc; ++i) {
+      std::string_view a = argv[i];
+
+      auto next = [&]() -> const char * {
+        if (i + 1 >= argc) {
+          std::fprintf(stderr, "vessel-test-client: %.*s requires an argument\n",
+                       static_cast<int>(a.size()), a.data());
+          std::exit(2);
+        }
+        return argv[++i];
+      };
+
+      if (a == "--help" || a == "-h") {
+        out.show_help = true;
+      } else if (a == "--version") {
+        out.show_version = true;
+      } else if (a == "--host") {
+        out.host = next();
+      } else if (a == "--port") {
+        out.port = static_cast<std::uint16_t>(std::atoi(next()));
+      } else if (a == "--state-dir") {
+        out.state_dir = next();
+      } else if (a.starts_with("-")) {
+        std::fprintf(stderr, "vessel-test-client: unknown flag: %.*s\n",
+                     static_cast<int>(a.size()), a.data());
+        return 2;
+      } else if (out.subcommand.empty()) {
+        out.subcommand = std::string(a);
+      } else {
+        // positional args after the subcommand land in argv for the
+        // subcommand handler — Stage 1 has no handlers, so warn.
+        std::fprintf(stderr, "vessel-test-client: ignoring positional arg: %.*s\n",
+                     static_cast<int>(a.size()), a.data());
+      }
+    }
+    return 0;
+  }
+
+}  // namespace
+
+int main(int argc, char *argv[]) {
+  cli_options_t opts;
+  if (int rc = parse_cli(argc, argv, opts); rc != 0) {
+    return rc;
+  }
+
+  if (opts.show_version) {
+    std::puts("vessel-test-client 0.0.1 (Stage 1 skeleton)");
+    return 0;
+  }
+
+  if (opts.show_help || opts.subcommand.empty()) {
+    print_help();
+    return 0;
+  }
+
+  if (opts.subcommand == "pair" ||
+      opts.subcommand == "listen" ||
+      opts.subcommand == "respond") {
+    std::fprintf(stderr,
+                 "vessel-test-client: subcommand '%s' is not yet implemented "
+                 "(see tools/vessel-test-client/README.md roadmap).\n",
+                 opts.subcommand.c_str());
+    return 64;  // EX_USAGE
+  }
+
+  std::fprintf(stderr, "vessel-test-client: unknown subcommand: %s\n",
+               opts.subcommand.c_str());
+  return 2;
+}
