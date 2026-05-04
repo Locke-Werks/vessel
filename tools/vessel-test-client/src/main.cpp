@@ -17,11 +17,14 @@
 #include <string>
 #include <string_view>
 
+#include "pairing.h"
+#include "state.h"
+
 namespace {
 
   struct cli_options_t {
     std::string host = "127.0.0.1";
-    std::uint16_t port = 47984;        // Apollo / Sunshine HTTP port
+    std::uint16_t port = 47989;        // Apollo / Sunshine HTTP base port
     std::string state_dir;             // Where to persist pairing creds across runs
     bool show_help = false;
     bool show_version = false;
@@ -37,7 +40,10 @@ namespace {
       "\n"
       "Global options:\n"
       "  --host <addr>          Host address (default 127.0.0.1)\n"
-      "  --port <port>          HTTP port on host (default 47984; Vessel default 48984)\n"
+      "  --port <port>          HTTP base port on host (default 47989 = Apollo / Sunshine;\n"
+      "                         use 48989 for a Vessel host on its default port shift).\n"
+      "                         The pairing dance steps 1-5 run on this port; step 6 uses\n"
+      "                         the matching HTTPS port at base-5 (47984 / 48984).\n"
       "  --state-dir <path>     Where to persist pairing creds (default $TMPDIR/vessel-test-client)\n"
       "  --help, -h             This message\n"
       "  --version              Print version and exit\n"
@@ -99,7 +105,7 @@ int main(int argc, char *argv[]) {
   }
 
   if (opts.show_version) {
-    std::puts("vessel-test-client 0.0.1 (Stage 1 skeleton)");
+    std::puts("vessel-test-client 0.0.2 (Stage 2a — pairing step 1)");
     return 0;
   }
 
@@ -108,9 +114,28 @@ int main(int argc, char *argv[]) {
     return 0;
   }
 
-  if (opts.subcommand == "pair" ||
-      opts.subcommand == "listen" ||
-      opts.subcommand == "respond") {
+  if (opts.subcommand == "pair") {
+    auto state = vtc::state::ensure(opts.state_dir);
+    if (!state) return 70;  // EX_IOERR
+
+    vtc::pairing::config_t cfg {
+      .host = opts.host,
+      .port = opts.port,
+      .state = *state,
+    };
+    auto result = vtc::pairing::run(cfg);
+    std::printf("pair: %s (state-dir: %s)\n",
+                vtc::pairing::describe(result),
+                state->root.string().c_str());
+
+    if (result == vtc::pairing::result_e::ok ||
+        result == vtc::pairing::result_e::not_implemented_yet) {
+      return 0;
+    }
+    return 1;
+  }
+
+  if (opts.subcommand == "listen" || opts.subcommand == "respond") {
     std::fprintf(stderr,
                  "vessel-test-client: subcommand '%s' is not yet implemented "
                  "(see tools/vessel-test-client/README.md roadmap).\n",
