@@ -120,4 +120,135 @@ namespace vtc::crypto {
     return out;
   }
 
+  // ─── Stage 2b ──────────────────────────────────────────────────────
+
+  std::vector<std::uint8_t> sha256(std::string_view data) {
+    std::vector<std::uint8_t> out(32);
+    EVP_Digest(data.data(), data.size(), out.data(), nullptr, EVP_sha256(), nullptr);
+    return out;
+  }
+
+  std::vector<std::uint8_t> aes_key_from_pin(std::string_view salt_bytes,
+                                              std::string_view pin) {
+    std::string concat;
+    concat.reserve(salt_bytes.size() + pin.size());
+    concat.append(salt_bytes);
+    concat.append(pin);
+    auto hash = sha256(concat);
+    hash.resize(16);
+    return hash;
+  }
+
+  namespace {
+
+    using cipher_ctx_ptr = std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)>;
+    using bio_ptr = std::unique_ptr<BIO, decltype(&BIO_free)>;
+    using x509_ptr = std::unique_ptr<X509, decltype(&X509_free)>;
+    using pkey_ptr = std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)>;
+    using md_ctx_ptr = std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)>;
+
+    x509_ptr load_cert_pem(std::string_view pem) {
+      bio_ptr bio {BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size())), BIO_free};
+      if (!bio) return {nullptr, X509_free};
+      X509 *raw = PEM_read_bio_X509(bio.get(), nullptr, nullptr, nullptr);
+      return {raw, X509_free};
+    }
+
+    pkey_ptr load_key_pem(std::string_view pem) {
+      bio_ptr bio {BIO_new_mem_buf(pem.data(), static_cast<int>(pem.size())), BIO_free};
+      if (!bio) return {nullptr, EVP_PKEY_free};
+      EVP_PKEY *raw = PEM_read_bio_PrivateKey(bio.get(), nullptr, nullptr, nullptr);
+      return {raw, EVP_PKEY_free};
+    }
+
+  }  // namespace
+
+  std::vector<std::uint8_t> aes_128_ecb_encrypt(const std::vector<std::uint8_t> &key,
+                                                  std::string_view plaintext) {
+    if (key.size() != 16 || plaintext.size() % 16 != 0) return {};
+    cipher_ctx_ptr ctx {EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free};
+    if (!ctx) return {};
+    if (EVP_EncryptInit_ex(ctx.get(), EVP_aes_128_ecb(), nullptr, key.data(), nullptr) != 1) return {};
+    EVP_CIPHER_CTX_set_padding(ctx.get(), 0);
+
+    std::vector<std::uint8_t> out(plaintext.size());
+    int outlen = 0, finlen = 0;
+    if (EVP_EncryptUpdate(ctx.get(), out.data(), &outlen,
+                           reinterpret_cast<const std::uint8_t *>(plaintext.data()),
+                           static_cast<int>(plaintext.size())) != 1) return {};
+    if (EVP_EncryptFinal_ex(ctx.get(), out.data() + outlen, &finlen) != 1) return {};
+    out.resize(outlen + finlen);
+    return out;
+  }
+
+  std::vector<std::uint8_t> aes_128_ecb_decrypt(const std::vector<std::uint8_t> &key,
+                                                  std::string_view ciphertext) {
+    if (key.size() != 16 || ciphertext.size() % 16 != 0) return {};
+    cipher_ctx_ptr ctx {EVP_CIPHER_CTX_new(), EVP_CIPHER_CTX_free};
+    if (!ctx) return {};
+    if (EVP_DecryptInit_ex(ctx.get(), EVP_aes_128_ecb(), nullptr, key.data(), nullptr) != 1) return {};
+    EVP_CIPHER_CTX_set_padding(ctx.get(), 0);
+
+    std::vector<std::uint8_t> out(ciphertext.size());
+    int outlen = 0, finlen = 0;
+    if (EVP_DecryptUpdate(ctx.get(), out.data(), &outlen,
+                           reinterpret_cast<const std::uint8_t *>(ciphertext.data()),
+                           static_cast<int>(ciphertext.size())) != 1) return {};
+    if (EVP_DecryptFinal_ex(ctx.get(), out.data() + outlen, &finlen) != 1) return {};
+    out.resize(outlen + finlen);
+    return out;
+  }
+
+  std::vector<std::uint8_t> cert_signature(std::string_view cert_pem) {
+    auto cert = load_cert_pem(cert_pem);
+    if (!cert) return {};
+
+    // X509_get0_signature returns const pointers to the signature ASN1_BIT_STRING
+    // and the signature algorithm. We only want the raw signatureValue bytes.
+    const ASN1_BIT_STRING *sig_str = nullptr;
+    const X509_ALGOR *alg = nullptr;
+    X509_get0_signature(&sig_str, &alg, cert.get());
+    if (!sig_str || !sig_str->data) return {};
+
+    return std::vector<std::uint8_t>(
+      sig_str->data, sig_str->data + sig_str->length);
+  }
+
+  std::vector<std::uint8_t> rsa_sign_sha256(std::string_view key_pem,
+                                              std::string_view data) {
+    auto pkey = load_key_pem(key_pem);
+    if (!pkey) return {};
+
+    md_ctx_ptr md {EVP_MD_CTX_new(), EVP_MD_CTX_free};
+    if (!md) return {};
+    if (EVP_DigestSignInit(md.get(), nullptr, EVP_sha256(), nullptr, pkey.get()) != 1) return {};
+    if (EVP_DigestSignUpdate(md.get(), data.data(), data.size()) != 1) return {};
+
+    std::size_t siglen = 0;
+    if (EVP_DigestSignFinal(md.get(), nullptr, &siglen) != 1) return {};
+    std::vector<std::uint8_t> sig(siglen);
+    if (EVP_DigestSignFinal(md.get(), sig.data(), &siglen) != 1) return {};
+    sig.resize(siglen);
+    return sig;
+  }
+
+  bool rsa_verify_sha256(std::string_view cert_pem,
+                          std::string_view data,
+                          std::string_view sig) {
+    auto cert = load_cert_pem(cert_pem);
+    if (!cert) return false;
+    pkey_ptr pkey {X509_get_pubkey(cert.get()), EVP_PKEY_free};
+    if (!pkey) return false;
+
+    md_ctx_ptr md {EVP_MD_CTX_new(), EVP_MD_CTX_free};
+    if (!md) return false;
+    if (EVP_DigestVerifyInit(md.get(), nullptr, EVP_sha256(), nullptr, pkey.get()) != 1) return false;
+    if (EVP_DigestVerifyUpdate(md.get(), data.data(), data.size()) != 1) return false;
+
+    return EVP_DigestVerifyFinal(
+      md.get(),
+      reinterpret_cast<const std::uint8_t *>(sig.data()),
+      sig.size()) == 1;
+  }
+
 }  // namespace vtc::crypto

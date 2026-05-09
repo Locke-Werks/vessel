@@ -105,7 +105,7 @@ int main(int argc, char *argv[]) {
   }
 
   if (opts.show_version) {
-    std::puts("vessel-test-client 0.0.2 (Stage 2a — pairing step 1)");
+    std::puts("vessel-test-client 0.0.3 (Stage 2b — full pairing dance)");
     return 0;
   }
 
