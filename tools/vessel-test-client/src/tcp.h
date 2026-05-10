@@ -55,6 +55,21 @@ namespace vtc::tcp {
     std::string recv_until_close_or(std::size_t max_bytes);
 
     /**
+     * Read until the buffer contains `delim` or `max_bytes` is hit.
+     * Returns the buffered bytes (including the delimiter on success).
+     * Empty on transport failure / timeout / max-bytes-hit-without-delim.
+     * The caller can then drain bytes off the buffer with take_bytes().
+     */
+    std::string recv_until(std::string_view delim, std::size_t max_bytes);
+
+    /**
+     * Read exactly `n` bytes (drains them from the internal buffer if
+     * present, otherwise reads from the socket until satisfied).
+     * Returns fewer than `n` bytes only on transport failure.
+     */
+    std::string recv_exact(std::size_t n);
+
+    /**
      * Close the socket if open. Idempotent.
      */
     void close();
@@ -63,11 +78,14 @@ namespace vtc::tcp {
 
   private:
     bool ensure_winsock();
+    std::string drain_buffer(std::size_t n);
+    bool fill_buffer_more(std::size_t hint);
 
     // Stored as void* to avoid leaking <winsock2.h> through this header
     // (SOCKET is uintptr_t on Windows).
     std::uintptr_t _sock = static_cast<std::uintptr_t>(-1);
     std::string _last_err;
+    std::string _buf;  ///< unread bytes already pulled off the socket
   };
 
 }  // namespace vtc::tcp

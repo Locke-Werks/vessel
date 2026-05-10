@@ -61,8 +61,9 @@ namespace {
       "                         Generates rikey/rikeyid, persists session-url.\n"
       "                         Default appid=0 streams the desktop. WARNING:\n"
       "                         this kicks off SudoVDA + the encoder on the host.\n"
-      "  rtsp                   RTSP OPTIONS round-trip — proves TCP/RTSP plumbing.\n"
-      "                         Stage 3d adds DESCRIBE/ANNOUNCE/SETUP/PLAY.\n"
+      "  rtsp                   RTSP OPTIONS + DESCRIBE + ANNOUNCE — lands\n"
+      "                         x-vessel-general.featureFlags=1 on the wire.\n"
+      "                         Stage 3e adds SETUP + PLAY.\n"
       "  listen                 Open the control channel and print MIC_DEMAND_*\n"
       "                         frames (Stage 4 — not yet implemented).\n"
       "  respond <state>        Send MIC_AVAIL_READY|DEGRADED|NONE\n"
@@ -120,7 +121,7 @@ int main(int argc, char *argv[]) {
   }
 
   if (opts.show_version) {
-    std::puts("vessel-test-client 0.0.6 (Stage 3c — RTSP OPTIONS round-trip)");
+    std::puts("vessel-test-client 0.0.7 (Stage 3d — RTSP OPTIONS+DESCRIBE+ANNOUNCE)");
     return 0;
   }
 
@@ -188,9 +189,11 @@ int main(int argc, char *argv[]) {
       .port = opts.port,
       .state = *state,
     };
-    // Only OPTIONS wired up in Stage 3c. Stage 3d adds the rest.
-    auto result = vtc::rtsp::options(cfg);
-    std::printf("rtsp options: %s\n", vtc::rtsp::describe(result));
+    // Stage 3d: full OPTIONS + DESCRIBE + ANNOUNCE on one persistent
+    // connection. ANNOUNCE lands x-vessel-general.featureFlags=1 on
+    // the wire so the host registers our cap bit on session_t.
+    auto result = vtc::rtsp::announce_session(cfg);
+    std::printf("rtsp announce_session: %s\n", vtc::rtsp::describe(result));
     return result == vtc::rtsp::result_e::ok ? 0 : 1;
   }
 

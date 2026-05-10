@@ -25,6 +25,31 @@ namespace vtc::rtsp {
      * Parse the status line of an RTSP response — "RTSP/1.0 200 OK\r\n".
      * Returns the numeric status code, or -1 if the response is malformed.
      */
+    /**
+     * Read one complete RTSP message off the connection. Reads headers
+     * up to \r\n\r\n, parses Content-Length if present, reads the body.
+     * Returns the full message on success, empty string on failure
+     * (with conn.last_error() populated).
+     */
+    std::string recv_message(tcp::client_t &conn) {
+      auto headers = conn.recv_until("\r\n\r\n", 16384);
+      if (headers.empty()) return {};
+
+      // Find Content-Length in the headers we just read.
+      std::regex re(R"X((?:^|\r\n)Content-Length:[ \t]*(\d+)\r\n)X", std::regex::icase);
+      std::smatch m;
+      std::size_t body_len = 0;
+      if (std::regex_search(headers, m, re)) {
+        body_len = static_cast<std::size_t>(std::strtoul(m[1].str().c_str(), nullptr, 10));
+      }
+
+      if (body_len == 0) return headers;
+
+      auto body = conn.recv_exact(body_len);
+      if (body.size() != body_len) return {};
+      return headers + body;
+    }
+
     long parse_status(const std::string &response) {
       std::regex re(R"X(^RTSP/1\.0[ \t]+(\d+))X");
       std::smatch m;
@@ -128,6 +153,176 @@ namespace vtc::rtsp {
       return result_e::protocol_error;
     }
 
+    return result_e::ok;
+  }
+
+  namespace {
+
+    /**
+     * Build the ANNOUNCE SDP body. Mirrors what Moonlight sends. The
+     * load-bearing line for our purposes is x-vessel-general.featureFlags
+     * — that's the cap bit the host's emit_demand_change_to_sessions
+     * gates on (PR #23).
+     *
+     * Most other fields are stream config the host parses into
+     * stream::config_t. Values are picked to be valid but minimal:
+     * 1080p60, H.264, stereo audio, no encryption.
+     */
+    std::string build_announce_sdp(const std::string &session_url) {
+      std::string sdp;
+      sdp.reserve(2048);
+
+      // SDP shell (v/o/s/t are required, c/m are conventional).
+      sdp.append("v=0\r\n");
+      sdp.append("o=android 0 14 IN IPv4 0.0.0.0\r\n");
+      sdp.append("s=NVIDIA Streaming Client\r\n");
+      sdp.append("t=0 0\r\n");
+
+      // Vessel: this is the wire-level advertisement of CAP_AUDIO_DEMAND.
+      // Host parses via util::from_view(args.at("x-vessel-general.featureFlags")).
+      sdp.append("a=x-vessel-general.featureFlags:1\r\n");
+
+      // Standard NVIDIA / Moonlight fields. Values here keep the host
+      // happy without being sensible streaming params — we never PLAY,
+      // so encoder settings don't actually run.
+      sdp.append("a=x-nv-general.serverAddress:");
+      // Strip "rtsp://" prefix and trailing :port for serverAddress.
+      // Apollo doesn't strictly validate this but Moonlight populates it.
+      sdp.append("0.0.0.0\r\n");
+      sdp.append("a=x-nv-general.featureFlags:135\r\n");
+      sdp.append("a=x-ml-general.featureFlags:0\r\n");
+      sdp.append("a=x-nv-general.useReliableUdp:13\r\n");
+      sdp.append("a=x-nv-video[0].clientViewportWd:1920\r\n");
+      sdp.append("a=x-nv-video[0].clientViewportHt:1080\r\n");
+      sdp.append("a=x-nv-video[0].maxFPS:60\r\n");
+      sdp.append("a=x-nv-video[0].packetSize:1024\r\n");
+      sdp.append("a=x-nv-video[0].rateControlMode:4\r\n");
+      sdp.append("a=x-nv-video[0].timeoutLengthMs:7000\r\n");
+      sdp.append("a=x-nv-video[0].framesWithInvalidRefThreshold:0\r\n");
+      sdp.append("a=x-nv-video[0].initialBitrateKbps:20000\r\n");
+      sdp.append("a=x-nv-video[0].initialPeakBitrateKbps:20000\r\n");
+      sdp.append("a=x-ml-video.configuredBitrateKbps:20000\r\n");
+      sdp.append("a=x-nv-vqos[0].bw.minimumBitrateKbps:20000\r\n");
+      sdp.append("a=x-nv-vqos[0].bw.maximumBitrateKbps:20000\r\n");
+      sdp.append("a=x-nv-vqos[0].fec.enable:1\r\n");
+      sdp.append("a=x-nv-vqos[0].fec.minRequiredFecPackets:0\r\n");
+      sdp.append("a=x-nv-vqos[0].videoQualityScoreUpdateTime:5000\r\n");
+      sdp.append("a=x-nv-vqos[0].qosTrafficType:5\r\n");
+      sdp.append("a=x-nv-vqos[0].bitStreamFormat:0\r\n");
+      sdp.append("a=x-nv-video[0].videoEncoderSlicesPerFrame:1\r\n");
+      sdp.append("a=x-nv-video[0].maxNumReferenceFrames:1\r\n");
+      sdp.append("a=x-nv-video[0].clientRefreshRateX100:6000\r\n");
+      sdp.append("a=x-nv-video[0].encoderCscMode:0\r\n");
+      sdp.append("a=x-nv-video[0].dynamicRangeMode:0\r\n");
+      sdp.append("a=x-ss-video[0].chromaSamplingType:0\r\n");
+      sdp.append("a=x-ss-video[0].intraRefresh:0\r\n");
+      sdp.append("a=x-nv-aqos.packetDuration:5\r\n");
+      sdp.append("a=x-nv-aqos.qosTrafficType:4\r\n");
+      sdp.append("a=x-nv-aqos.enableAudioStats:1\r\n");
+      sdp.append("a=x-nv-audio.surround.numChannels:2\r\n");
+      sdp.append("a=x-nv-audio.surround.channelMask:3\r\n");
+      sdp.append("a=x-nv-audio.surround.AudioQuality:0\r\n");
+      sdp.append("a=x-ss-general.encryptionEnabled:0\r\n");
+
+      sdp.append("t=0 0\r\n");
+      sdp.append("m=video 47998  \r\n");
+
+      (void) session_url;  // currently unused; reserved for SETUP wiring
+      return sdp;
+    }
+
+    /**
+     * Send an RTSP request and read the response on `conn`. Used for
+     * each leg of the multi-message dance.
+     */
+    result_e exchange(tcp::client_t &conn, const std::string &req,
+                       int expected_cseq, std::string *out_response) {
+      std::printf("\n--- request ---\n%s", req.c_str());
+      if (!conn.send_all(req)) {
+        std::fprintf(stderr, "rtsp: send failed: %s\n", conn.last_error().c_str());
+        return result_e::transport_error;
+      }
+      auto resp = recv_message(conn);
+      if (resp.empty()) {
+        std::fprintf(stderr, "rtsp: recv failed: %s\n", conn.last_error().c_str());
+        return result_e::transport_error;
+      }
+      std::printf("--- response ---\n%s\n", resp.c_str());
+
+      long status = parse_status(resp);
+      if (status != 200) {
+        std::fprintf(stderr, "rtsp: status %ld\n", status);
+        return result_e::protocol_error;
+      }
+      auto cseq = header_value(resp, "CSeq");
+      if (cseq != std::to_string(expected_cseq)) {
+        std::fprintf(stderr, "rtsp: CSeq mismatch (expected %d, got %s)\n",
+                     expected_cseq, cseq.c_str());
+        return result_e::protocol_error;
+      }
+      if (out_response) *out_response = std::move(resp);
+      return result_e::ok;
+    }
+
+  }  // namespace
+
+  result_e announce_session(const config_t &cfg) {
+    auto session_url = state::read(cfg.state, "session-url");
+    if (session_url.empty()) return result_e::no_session;
+
+    const std::uint16_t rtsp_port = static_cast<std::uint16_t>(cfg.port + RTSP_PORT_OFFSET);
+    std::printf("→ TCP %s:%u  (RTSP base+%u, persistent for OPTIONS+DESCRIBE+ANNOUNCE)\n",
+                cfg.host.c_str(), rtsp_port, RTSP_PORT_OFFSET);
+
+    tcp::client_t conn;
+    if (!conn.connect(cfg.host, rtsp_port)) {
+      std::fprintf(stderr, "rtsp: connect failed: %s\n", conn.last_error().c_str());
+      return result_e::transport_error;
+    }
+
+    // OPTIONS — CSeq=1
+    {
+      std::string req = "OPTIONS " + session_url + " RTSP/1.0\r\n"
+                        "CSeq: 1\r\n"
+                        "\r\n";
+      if (auto r = exchange(conn, req, 1, nullptr); r != result_e::ok) return r;
+    }
+
+    // DESCRIBE — CSeq=2
+    std::string describe_resp;
+    {
+      std::string req = "DESCRIBE " + session_url + " RTSP/1.0\r\n"
+                        "CSeq: 2\r\n"
+                        "Accept: application/sdp\r\n"
+                        "If-Modified-Since: Thu, 01 Jan 1970 00:00:00 GMT\r\n"
+                        "\r\n";
+      if (auto r = exchange(conn, req, 2, &describe_resp); r != result_e::ok) return r;
+    }
+
+    // Scan the server's SDP for the Vessel cap bit it advertised. If
+    // the host shipped PR #23, we'll see "x-vessel-general.featureFlags:1"
+    // in the DESCRIBE body. Diagnostic only — we proceed regardless.
+    if (describe_resp.find("x-vessel-general.featureFlags:1") != std::string::npos) {
+      std::printf("  [host advertises x-vessel-general.featureFlags:1 ✓]\n");
+    } else {
+      std::printf("  [host did NOT advertise x-vessel-general.featureFlags — pre-#23 build?]\n");
+    }
+
+    // ANNOUNCE — CSeq=3, body carries our SDP including the cap bit.
+    {
+      auto body = build_announce_sdp(session_url);
+      std::string req = "ANNOUNCE " + session_url + " RTSP/1.0\r\n"
+                        "CSeq: 3\r\n"
+                        "Content-Type: application/sdp\r\n"
+                        "Content-Length: " + std::to_string(body.size()) + "\r\n"
+                        "\r\n" + body;
+      if (auto r = exchange(conn, req, 3, nullptr); r != result_e::ok) return r;
+    }
+
+    std::printf("\n  ANNOUNCE accepted — host has session_t allocated with our\n"
+                "  x-vessel-general.featureFlags=1. SETUP+PLAY land in Stage 3e.\n");
+
+    conn.close();
     return result_e::ok;
   }
 

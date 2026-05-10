@@ -50,6 +50,18 @@ namespace vtc::rtsp {
    */
   result_e options(const config_t &cfg);
 
+  /**
+   * Run the full Stage 3d dance: open one TCP connection and send
+   * OPTIONS → DESCRIBE → ANNOUNCE on it. The ANNOUNCE message
+   * carries x-vessel-general.featureFlags=1 — the actual capability
+   * bit landing on the wire.
+   *
+   * After this returns ok, the host has session_t allocated with our
+   * caps negotiated, but no streams have started (no SETUP, no PLAY).
+   * Stage 3e adds those.
+   */
+  result_e announce_session(const config_t &cfg);
+
   const char *describe(result_e r);
 
 }  // namespace vtc::rtsp

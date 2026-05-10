@@ -123,7 +123,8 @@ namespace vtc::tcp {
       return {};
     }
     SOCKET s = static_cast<SOCKET>(_sock);
-    std::string out;
+    std::string out = std::move(_buf);
+    _buf.clear();
     out.reserve(std::min<std::size_t>(max_bytes, 8192));
 
     char buf[4096];
@@ -144,6 +145,63 @@ namespace vtc::tcp {
       out.append(buf, static_cast<std::size_t>(n));
     }
     return out;
+  }
+
+  bool client_t::fill_buffer_more(std::size_t hint) {
+    SOCKET s = static_cast<SOCKET>(_sock);
+    char buf[4096];
+    int want = static_cast<int>(std::min<std::size_t>(sizeof(buf), std::max<std::size_t>(hint, 1024)));
+    int n = recv(s, buf, want, 0);
+    if (n == 0) {
+      _last_err = "recv: peer closed before message complete";
+      return false;
+    }
+    if (n == SOCKET_ERROR) {
+      _last_err = "recv: " + winsock_err(WSAGetLastError());
+      return false;
+    }
+    _buf.append(buf, static_cast<std::size_t>(n));
+    return true;
+  }
+
+  std::string client_t::drain_buffer(std::size_t n) {
+    if (n > _buf.size()) n = _buf.size();
+    std::string out(_buf.data(), n);
+    _buf.erase(0, n);
+    return out;
+  }
+
+  std::string client_t::recv_until(std::string_view delim, std::size_t max_bytes) {
+    if (_sock == static_cast<std::uintptr_t>(-1)) {
+      _last_err = "recv: socket not open";
+      return {};
+    }
+    while (true) {
+      auto pos = _buf.find(delim);
+      if (pos != std::string::npos) {
+        return drain_buffer(pos + delim.size());
+      }
+      if (_buf.size() >= max_bytes) {
+        _last_err = "recv: delimiter not found within max_bytes";
+        return {};
+      }
+      if (!fill_buffer_more(max_bytes - _buf.size())) {
+        return {};
+      }
+    }
+  }
+
+  std::string client_t::recv_exact(std::size_t n) {
+    if (_sock == static_cast<std::uintptr_t>(-1)) {
+      _last_err = "recv: socket not open";
+      return {};
+    }
+    while (_buf.size() < n) {
+      if (!fill_buffer_more(n - _buf.size())) {
+        return {};
+      }
+    }
+    return drain_buffer(n);
   }
 
   void client_t::close() {
