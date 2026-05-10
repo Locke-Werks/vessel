@@ -13,7 +13,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(vessel-test-client
-        VERSION 0.0.4
+        VERSION 0.0.5
         DESCRIPTION "Minimal CLI client for Vessel protocol validation."
         LANGUAGES CXX)
 
@@ -39,6 +39,7 @@ add_executable(vessel-test-client
         src/main.cpp
         src/http.cpp
         src/crypto.cpp
+        src/launch.cpp
         src/pairing.cpp
         src/serverinfo.cpp
         src/state.cpp

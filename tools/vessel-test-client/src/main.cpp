@@ -17,6 +17,7 @@
 #include <string>
 #include <string_view>
 
+#include "launch.h"
 #include "pairing.h"
 #include "serverinfo.h"
 #include "state.h"
@@ -27,9 +28,10 @@ namespace {
     std::string host = "127.0.0.1";
     std::uint16_t port = 47989;        // Apollo / Sunshine HTTP base port
     std::string state_dir;             // Where to persist pairing creds across runs
+    int appid = 0;                     // for `launch` subcommand
     bool show_help = false;
     bool show_version = false;
-    std::string subcommand;            // pair | listen | respond | (empty = help)
+    std::string subcommand;            // pair | serverinfo | launch | listen | respond
   };
 
   void print_help() {
@@ -54,6 +56,10 @@ namespace {
       "  serverinfo             GET /serverinfo over HTTPS using paired creds.\n"
       "                         Confirms pairing actually persisted server-side\n"
       "                         (look for PairStatus=1 in the output).\n"
+      "  launch [--appid N]     Ask the host to start a streaming session.\n"
+      "                         Generates rikey/rikeyid, persists session-url.\n"
+      "                         Default appid=0 streams the desktop. WARNING:\n"
+      "                         this kicks off SudoVDA + the encoder on the host.\n"
       "  listen                 Open the control channel and print MIC_DEMAND_*\n"
       "                         frames (Stage 4 — not yet implemented).\n"
       "  respond <state>        Send MIC_AVAIL_READY|DEGRADED|NONE\n"
@@ -84,6 +90,8 @@ namespace {
         out.port = static_cast<std::uint16_t>(std::atoi(next()));
       } else if (a == "--state-dir") {
         out.state_dir = next();
+      } else if (a == "--appid") {
+        out.appid = std::atoi(next());
       } else if (a.starts_with("-")) {
         std::fprintf(stderr, "vessel-test-client: unknown flag: %.*s\n",
                      static_cast<int>(a.size()), a.data());
@@ -109,7 +117,7 @@ int main(int argc, char *argv[]) {
   }
 
   if (opts.show_version) {
-    std::puts("vessel-test-client 0.0.4 (Stage 3a — post-pair serverinfo check)");
+    std::puts("vessel-test-client 0.0.5 (Stage 3b — /launch streaming session)");
     return 0;
   }
 
@@ -151,6 +159,21 @@ int main(int argc, char *argv[]) {
     auto result = vtc::serverinfo::run(cfg);
     std::printf("serverinfo: %s\n", vtc::serverinfo::describe(result));
     return result == vtc::serverinfo::result_e::ok ? 0 : 1;
+  }
+
+  if (opts.subcommand == "launch") {
+    auto state = vtc::state::ensure(opts.state_dir);
+    if (!state) return 70;
+
+    vtc::launch::config_t cfg {
+      .host = opts.host,
+      .port = opts.port,
+      .state = *state,
+      .appid = opts.appid,
+    };
+    auto result = vtc::launch::run(cfg);
+    std::printf("launch: %s\n", vtc::launch::describe(result));
+    return result == vtc::launch::result_e::ok ? 0 : 1;
   }
 
   if (opts.subcommand == "listen" || opts.subcommand == "respond") {
