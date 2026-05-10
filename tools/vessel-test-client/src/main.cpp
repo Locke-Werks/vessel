@@ -199,8 +199,11 @@ int main(int argc, char *argv[]) {
 
   if (opts.subcommand == "listen" || opts.subcommand == "respond") {
     std::fprintf(stderr,
-                 "vessel-test-client: subcommand '%s' is not yet implemented "
-                 "(see tools/vessel-test-client/README.md roadmap).\n",
+                 "vessel-test-client: '%s' is Stage 4/5 — needs ENet linked\n"
+                 "from host/third_party/apollo_upstream/third-party/moonlight-common-c/enet/\n"
+                 "and the AES-GCM control-channel decrypt path. See\n"
+                 "tools/vessel-test-client/README.md \"Stage 4 path\" for the\n"
+                 "implementation outline.\n",
                  opts.subcommand.c_str());
     return 64;  // EX_USAGE
   }
