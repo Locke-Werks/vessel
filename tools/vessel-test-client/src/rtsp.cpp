@@ -326,4 +326,86 @@ namespace vtc::rtsp {
     return result_e::ok;
   }
 
+  result_e play_session(const config_t &cfg) {
+    auto session_url = state::read(cfg.state, "session-url");
+    if (session_url.empty()) return result_e::no_session;
+
+    const std::uint16_t rtsp_port = static_cast<std::uint16_t>(cfg.port + RTSP_PORT_OFFSET);
+    std::printf("→ TCP %s:%u  (RTSP base+%u, full handshake through PLAY)\n",
+                cfg.host.c_str(), rtsp_port, RTSP_PORT_OFFSET);
+
+    tcp::client_t conn;
+    if (!conn.connect(cfg.host, rtsp_port)) {
+      std::fprintf(stderr, "rtsp: connect failed: %s\n", conn.last_error().c_str());
+      return result_e::transport_error;
+    }
+
+    int cseq = 1;
+    auto next_cseq = [&]() { return cseq++; };
+
+    {
+      int n = next_cseq();
+      std::string req = "OPTIONS " + session_url + " RTSP/1.0\r\n"
+                        "CSeq: " + std::to_string(n) + "\r\n\r\n";
+      if (auto r = exchange(conn, req, n, nullptr); r != result_e::ok) return r;
+    }
+
+    {
+      int n = next_cseq();
+      std::string req = "DESCRIBE " + session_url + " RTSP/1.0\r\n"
+                        "CSeq: " + std::to_string(n) + "\r\n"
+                        "Accept: application/sdp\r\n\r\n";
+      if (auto r = exchange(conn, req, n, nullptr); r != result_e::ok) return r;
+    }
+
+    // SETUP × 3 — audio, video, control. UDP ports are deterministic
+    // offsets from the base port (VIDEO=base+9, CONTROL=base+10,
+    // AUDIO=base+11), so the client-port hint Apollo doesn't really
+    // care about; the field still has to be present for SETUP to parse.
+    auto setup = [&](const char *streamid) {
+      int n = next_cseq();
+      std::string req = "SETUP streamid=" + std::string(streamid) +
+                        " RTSP/1.0\r\n"
+                        "CSeq: " + std::to_string(n) + "\r\n"
+                        "Transport:  unicast;X-GS-ClientPort=50000-50001\r\n"
+                        "If-Modified-Since: Thu, 01 Jan 1970 00:00:00 GMT\r\n"
+                        "\r\n";
+      return exchange(conn, req, n, nullptr);
+    };
+    if (auto r = setup("audio"); r != result_e::ok) return r;
+    if (auto r = setup("video"); r != result_e::ok) return r;
+    if (auto r = setup("control"); r != result_e::ok) return r;
+
+    // ANNOUNCE — full SDP body with x-vessel-general.featureFlags=1.
+    {
+      int n = next_cseq();
+      auto body = build_announce_sdp(session_url);
+      std::string req = "ANNOUNCE streamid=video RTSP/1.0\r\n"
+                        "CSeq: " + std::to_string(n) + "\r\n"
+                        "Session:  DEADBEEFCAFE;timeout = 90\r\n"
+                        "Content-type: application/sdp\r\n"
+                        "Content-length: " + std::to_string(body.size()) + "\r\n"
+                        "\r\n" + body;
+      if (auto r = exchange(conn, req, n, nullptr); r != result_e::ok) return r;
+    }
+
+    // PLAY — kicks off the host's stream startup.
+    {
+      int n = next_cseq();
+      std::string req = "PLAY " + session_url + "/0 RTSP/1.0\r\n"
+                        "CSeq: " + std::to_string(n) + "\r\n"
+                        "Session:  DEADBEEFCAFE;timeout = 90\r\n"
+                        "\r\n";
+      if (auto r = exchange(conn, req, n, nullptr); r != result_e::ok) return r;
+    }
+
+    std::printf("\n  PLAY accepted — host streaming session is live.\n"
+                "  Control / audio / video UDP listeners are bound.\n"
+                "  Stage 4 wires the control-channel UDP consumer to read\n"
+                "  MIC_DEMAND_* frames (currently they fire into the void).\n");
+
+    conn.close();
+    return result_e::ok;
+  }
+
 }  // namespace vtc::rtsp

@@ -62,6 +62,14 @@ namespace vtc::rtsp {
    */
   result_e announce_session(const config_t &cfg);
 
+  /**
+   * Run the full handshake through PLAY: OPTIONS → DESCRIBE →
+   * SETUP × 3 → ANNOUNCE → PLAY. After this returns ok, the host's
+   * session is started and the control / audio / video UDP listeners
+   * are bound. Stage 4 wires the control-channel UDP consumer.
+   */
+  result_e play_session(const config_t &cfg);
+
   const char *describe(result_e r);
 
 }  // namespace vtc::rtsp

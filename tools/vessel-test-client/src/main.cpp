@@ -121,7 +121,7 @@ int main(int argc, char *argv[]) {
   }
 
   if (opts.show_version) {
-    std::puts("vessel-test-client 0.0.7 (Stage 3d — RTSP OPTIONS+DESCRIBE+ANNOUNCE)");
+    std::puts("vessel-test-client 0.0.8 (Stage 3e — full RTSP handshake through PLAY)");
     return 0;
   }
 
@@ -192,8 +192,8 @@ int main(int argc, char *argv[]) {
     // Stage 3d: full OPTIONS + DESCRIBE + ANNOUNCE on one persistent
     // connection. ANNOUNCE lands x-vessel-general.featureFlags=1 on
     // the wire so the host registers our cap bit on session_t.
-    auto result = vtc::rtsp::announce_session(cfg);
-    std::printf("rtsp announce_session: %s\n", vtc::rtsp::describe(result));
+    auto result = vtc::rtsp::play_session(cfg);
+    std::printf("rtsp play_session: %s\n", vtc::rtsp::describe(result));
     return result == vtc::rtsp::result_e::ok ? 0 : 1;
   }
 
