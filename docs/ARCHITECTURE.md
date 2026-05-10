@@ -285,7 +285,41 @@ The keys below live in `audio_t` (`host/src/config.h`) and are parsed from `suns
 
 ## CI
 
-GitHub Actions workflow at `.github/workflows/host-build.yml` builds `host/sunshine.exe` on every push to `main` and every PR. Windows runner, MSYS2 UCRT64, Boost via FetchContent with `_deps/` cache. No test step yet — added when the test scaffolding from Apollo's `host/tests/` (googletest submodule) gets wired into the build.
+GitHub Actions workflow at `.github/workflows/host-build.yml` configured to build `host/sunshine.exe` on Windows runner via MSYS2 UCRT64. **Currently paused** until the first `v*` tag — fires only on tag push or manual `workflow_dispatch`. Restore PR/main triggers + the `pull-requests: read` permission when v0.1.0 ships. License-header check job at `scripts/add-license.sh --check` is wired the same way; gates the build job via `needs:` when CI is back on.
+
+## Test client (`tools/vessel-test-client/`)
+
+Standalone CLI tool that talks the GameStream wire protocol to a Vessel host. Built independently of `host/`, same MSYS2 UCRT64 toolchain. Lives outside the host binary distribution and is never installed.
+
+Stage progress (per its own `README.md` roadmap):
+
+| Stage | What | State |
+|-------|------|-------|
+| 1     | Skeleton — cmake + arg parser | ✅ |
+| 2a    | Pairing step 1 — `getservercert` round-trip + self-signed RSA-2048 client cert | ✅ |
+| 2b    | Pairing steps 2–6 — PIN-derived AES-128, ECB challenges, RSA pairing-secret signing, HTTPS pairchallenge | ✅ |
+| 3a    | `serverinfo` mTLS check — confirms pairing persisted server-side via `<PairStatus>` | ✅ |
+| 3b    | `/launch` HTTPS — generates rikey/rikeyid, persists session-url for RTSP | ✅ |
+| 3c    | RTSP `OPTIONS` — TCP plumbing via Winsock, message framing, status parse | ✅ |
+| 3d    | RTSP `DESCRIBE` + `ANNOUNCE` — `x-vessel-general.featureFlags=1` lands on the wire | ✅ |
+| 3e    | RTSP `SETUP` × 3 + `PLAY` — host's UDP control / audio / video listeners go live | ✅ |
+| 4     | ENet control channel + AES-GCM frame decrypt + `MIC_DEMAND_*` parser | ⏳ deferred — needs vendored ENet linked + handshake + opcode dispatch (~1000 lines, multi-PR) |
+| 5     | `MIC_AVAIL_READY` / `_DEGRADED` / `_NONE` send | ⏳ after Stage 4 |
+| 6     | Drive Phase 2.4 wire validation | ⏳ after Stage 4 |
+
+Subcommands wired through Stage 3e:
+
+```
+vessel-test-client pair                  # full pairing dance
+vessel-test-client serverinfo            # mTLS sanity check
+vessel-test-client launch [--appid N]    # /launch + persist rikey/rikeyid/session-url
+vessel-test-client rtsp                  # OPTIONS+DESCRIBE+SETUP×3+ANNOUNCE+PLAY
+```
+
+State persisted to `<state-dir>` (default `%TEMP%/vessel-test-client/`):
+`uniqueid`, `client-cert.pem`, `client-key.pem`, `salt`, `server-cert.pem`, `pin-key.bin`, `paired`, `rikey`, `rikeyid`, `session-url`.
+
+The Stage 4 path is documented in `tools/vessel-test-client/README.md` for whoever picks it up next. Alternative for ground-truthing the demand bridge end-to-end without building a full ENet client: a real Moonlight build will log "unknown opcode 0x6010" when the host emits `MIC_DEMAND_START`, which is positive verification the host is wired correctly.
 
 ## Future revisions
 
@@ -297,4 +331,6 @@ This doc is updated whenever component boundaries change. Notable events that tr
 - Phase 3 lands the iOS client (Vocal Cord, Quill, Spectrum become real)
 - Any time a new submodule joins the tier-1 vendored set
 - Any time the WebUI gets replaced by the companion-binary control panel (post-v1.0; see project memory)
+- Test client Stage 4+ — the control-channel listener that actually reads `MIC_DEMAND_*` frames
+- CI un-pause when v0.1.0 tags
 - Test scaffolding wiring up — turns the CI build job into build-then-test
