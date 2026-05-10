@@ -34,6 +34,17 @@ namespace vtc::http {
   };
 
   /**
+   * Optional client-side mutual-TLS material. Apollo's HTTPS endpoints
+   * (/serverinfo, /applist, /launch, /resume, /pair?phrase=pairchallenge)
+   * require the client to present a paired cert during the TLS
+   * handshake. Use the cert + key from the pairing dance.
+   */
+  struct mtls_t {
+    std::string client_cert_pem;
+    std::string client_key_pem;
+  };
+
+  /**
    * Perform an HTTP GET against `url`. Returns the response body and
    * status code on success, std::nullopt on transport failure (DNS,
    * connection refused, TLS error, etc.). HTTP-level non-2xx responses
@@ -43,10 +54,14 @@ namespace vtc::http {
    * `pinned_server_cert_pem`, if non-empty, switches the request to
    * HTTPS verification mode that requires the peer cert to match the
    * given PEM cert. Use {} for plain HTTP.
+   *
+   * `client_auth`, if provided, presents the client cert + key during
+   * the TLS handshake (mTLS). Required for paired HTTPS endpoints.
    */
   std::optional<response_t> get(
     std::string_view url,
-    std::string_view pinned_server_cert_pem = {}
+    std::string_view pinned_server_cert_pem = {},
+    const mtls_t *client_auth = nullptr
   );
 
   /**

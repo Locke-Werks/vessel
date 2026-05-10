@@ -46,7 +46,8 @@ namespace vtc::http {
   }  // namespace
 
   std::optional<response_t> get(std::string_view url,
-                                 std::string_view pinned_server_cert_pem) {
+                                 std::string_view pinned_server_cert_pem,
+                                 const mtls_t *client_auth) {
     ensure_curl_init();
 
     curl_handle_t curl {curl_easy_init(), curl_easy_cleanup};
@@ -74,17 +75,36 @@ namespace vtc::http {
     // TLS pinning: if a server cert was provided, verify against it
     // using CURLOPT_CAINFO_BLOB. Otherwise (plain HTTP path), the
     // option is a no-op.
-    curl_blob blob {};
+    curl_blob ca_blob {};
     if (!pinned_server_cert_pem.empty()) {
-      blob.data = const_cast<char *>(pinned_server_cert_pem.data());
-      blob.len = pinned_server_cert_pem.size();
-      blob.flags = CURL_BLOB_COPY;
-      curl_easy_setopt(curl.get(), CURLOPT_CAINFO_BLOB, &blob);
+      ca_blob.data = const_cast<char *>(pinned_server_cert_pem.data());
+      ca_blob.len = pinned_server_cert_pem.size();
+      ca_blob.flags = CURL_BLOB_COPY;
+      curl_easy_setopt(curl.get(), CURLOPT_CAINFO_BLOB, &ca_blob);
       curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYPEER, 1L);
       // Apollo's server cert has CN "Sunshine" with no subjectAltName
       // matching the IP we connect to, so hostname verification would
       // always fail. Disable it; the cert blob pin is the actual gate.
       curl_easy_setopt(curl.get(), CURLOPT_SSL_VERIFYHOST, 0L);
+    }
+
+    // mTLS: present the paired client cert + key so the host accepts
+    // us as an authenticated client. Required for the /serverinfo,
+    // /applist, /launch, /resume, /pair?phrase=pairchallenge endpoints.
+    curl_blob client_cert_blob {};
+    curl_blob client_key_blob {};
+    if (client_auth) {
+      client_cert_blob.data = const_cast<char *>(client_auth->client_cert_pem.data());
+      client_cert_blob.len = client_auth->client_cert_pem.size();
+      client_cert_blob.flags = CURL_BLOB_COPY;
+      curl_easy_setopt(curl.get(), CURLOPT_SSLCERT_BLOB, &client_cert_blob);
+      curl_easy_setopt(curl.get(), CURLOPT_SSLCERTTYPE, "PEM");
+
+      client_key_blob.data = const_cast<char *>(client_auth->client_key_pem.data());
+      client_key_blob.len = client_auth->client_key_pem.size();
+      client_key_blob.flags = CURL_BLOB_COPY;
+      curl_easy_setopt(curl.get(), CURLOPT_SSLKEY_BLOB, &client_key_blob);
+      curl_easy_setopt(curl.get(), CURLOPT_SSLKEYTYPE, "PEM");
     }
 
     auto rc = curl_easy_perform(curl.get());

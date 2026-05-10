@@ -18,6 +18,7 @@
 #include <string_view>
 
 #include "pairing.h"
+#include "serverinfo.h"
 #include "state.h"
 
 namespace {
@@ -48,12 +49,15 @@ namespace {
       "  --help, -h             This message\n"
       "  --version              Print version and exit\n"
       "\n"
-      "Subcommands (planned, see README roadmap):\n"
-      "  pair                   Run the pairing handshake against the host (Stage 2)\n"
-      "  listen                 Open the control channel and print MIC_DEMAND_* frames (Stage 4)\n"
-      "  respond <state>        Send MIC_AVAIL_READY|DEGRADED|NONE (Stage 5)\n"
-      "\n"
-      "Stage 1 (this build): only --help and --version are wired up.\n"
+      "Subcommands:\n"
+      "  pair                   Pair with the host. One-time per state-dir.\n"
+      "  serverinfo             GET /serverinfo over HTTPS using paired creds.\n"
+      "                         Confirms pairing actually persisted server-side\n"
+      "                         (look for PairStatus=1 in the output).\n"
+      "  listen                 Open the control channel and print MIC_DEMAND_*\n"
+      "                         frames (Stage 4 — not yet implemented).\n"
+      "  respond <state>        Send MIC_AVAIL_READY|DEGRADED|NONE\n"
+      "                         (Stage 5 — not yet implemented).\n"
     );
   }
 
@@ -105,7 +109,7 @@ int main(int argc, char *argv[]) {
   }
 
   if (opts.show_version) {
-    std::puts("vessel-test-client 0.0.3 (Stage 2b — full pairing dance)");
+    std::puts("vessel-test-client 0.0.4 (Stage 3a — post-pair serverinfo check)");
     return 0;
   }
 
@@ -133,6 +137,20 @@ int main(int argc, char *argv[]) {
       return 0;
     }
     return 1;
+  }
+
+  if (opts.subcommand == "serverinfo") {
+    auto state = vtc::state::ensure(opts.state_dir);
+    if (!state) return 70;
+
+    vtc::serverinfo::config_t cfg {
+      .host = opts.host,
+      .port = opts.port,
+      .state = *state,
+    };
+    auto result = vtc::serverinfo::run(cfg);
+    std::printf("serverinfo: %s\n", vtc::serverinfo::describe(result));
+    return result == vtc::serverinfo::result_e::ok ? 0 : 1;
   }
 
   if (opts.subcommand == "listen" || opts.subcommand == "respond") {
