@@ -747,15 +747,21 @@ These are nights-and-weekends estimates with realistic life-event padding. Don't
 
 ---
 
-## 16. Open Questions Before Phase 0
+## 16. Open Questions
 
-These need answers — or explicit "we'll figure it out in Phase 0" — before kicking the spike.
+Originally a "Before Phase 0" set; updated as decisions land. Resolved questions stay here so future contributors can see the reasoning trail.
 
-1. NSIS or WiX for the Windows installer? Apollo uses NSIS. Recommend matching unless there's a reason not to.
-2. Outreach to ClassicOldSong before or after public fork? **Recommend last, immediately before flipping the repo public.** Solo dev through Phase 1/2/3 with the polished product as the artifact when the message goes out. The pre-emptive "here's what I'm planning" framing is replaced by "here's what I built." Working draft at `docs/private/outreach_classicoldsong.md` (currently written for the original pre-product framing — rewrite when Phase 3 nears).
-3. Diaphragm as a separately-released project (own GitHub repo, own release cadence) vs Vessel monorepo only? Recommend separate release artifacts, monorepo source. Best of both.
-4. License header script — generate a `scripts/add-license.sh` that prepends the header to every new C++/H/M/MM/Swift file? Easy to forget; worth automating.
-5. `moonlight-common-c` fork strategy — ClassicOldSong maintains his own fork. Phase 2 protocol changes (`MIC_DEMAND_*`, AEAD framing) need to land in this lib for cross-platform clients. Maintain a Vessel fork at `shared/moonlight-common-c/`, or vendor ClassicOldSong's, or vendor canonical upstream? Recommend our own fork — protocol divergence is the whole point of Vessel and we own that surface.
+### Resolved
+
+1. **NSIS or WiX for the Windows installer?** → **NSIS.** Matches Apollo upstream's choice; keeps install/uninstall behavior consistent for users migrating off Apollo. Configured via `host/cmake/packaging/windows_nsis.cmake`. ViGEmBus + gamepad scripts stripped in PR #37 since Vessel doesn't ship a virtual gamepad.
+
+2. **Outreach to ClassicOldSong before or after public fork?** → **After.** Solo dev through Phase 1/2/3 with the polished product as the artifact when the message goes out. The "here's what I'm planning" framing replaced by "here's what I built." Repo stays private until first external binary. Working draft at `docs/private/outreach_classicoldsong.md` (rewrite when Phase 3 nears the finish line).
+
+3. **Diaphragm as a separately-released project?** → **Separate release artifacts, monorepo source.** Driver is independently useful for any developer who wants a virtual mic on Windows; releasing it standalone widens its usefulness. Source lives in `drivers/diaphragm/` inside the Vessel monorepo so it can be developed alongside the host that uses it. GitHub release pipeline emits two artifacts per tag: `vessel-host-<v>.exe` and `diaphragm-<v>.zip`.
+
+4. **License header script?** → **Yes**, shipped in PR #36. Lives at `scripts/add-license.sh`. CI license-headers job runs `--check` against an explicit allow-list of substantially-modified host files plus the entire Vessel-authored subtree under `host/src/audio/` (extended to `tools/vessel-test-client/` and future Vessel-authored paths as they land). Carved-Apollo files cross the threshold one PR at a time and get added to the explicit list when they do.
+
+5. **`moonlight-common-c` fork strategy?** → **Vessel-owned fork.** Land it at `shared/moonlight-common-c/` when the iOS client (Phase 3) needs it. ClassicOldSong's fork carries Apollo-specific changes; canonical upstream lacks the AEAD work. Vessel's protocol divergence is the whole point — owning that surface end-to-end is the right tradeoff against the maintenance cost of carrying a fork. Cherry-pick fixes upstream where appropriate; do not auto-rebase. Re-vendoring discipline matches the apollo_upstream submodule per `docs/ARCHITECTURE.md`.
 
 ---
 
