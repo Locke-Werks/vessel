@@ -14,9 +14,10 @@ A minimal CLI client that talks to a Vessel host over the GameStream wire protoc
 | 2a | `getservercert` round-trip — HTTP plumbing, self-signed client cert, server cert persistence | shipped |
 | 2b | Steps 3-6 — PIN crypto, AES-128-ECB challenges, RSA pairing-secret signing, HTTPS pairchallenge | shipped |
 | 3a | `serverinfo` HTTPS check with paired mTLS — confirms pairing persisted server-side | shipped |
-| 3b | `/launch` HTTPS — generates rikey/rikeyid, persists session-url for RTSP | this PR |
-| 3c | RTSP DESCRIBE + ANNOUNCE + SETUP + PLAY, advertise `x-vessel-general.featureFlags=1` | next |
-| 4 | ENet control channel + AES-GCM frame decrypt + `MIC_DEMAND_*` parser | after 3c |
+| 3b | `/launch` HTTPS — generates rikey/rikeyid, persists session-url for RTSP | shipped |
+| 3c | RTSP `OPTIONS` round-trip — TCP plumbing, message framing, status parse | this PR |
+| 3d | RTSP DESCRIBE + ANNOUNCE + SETUP + PLAY, advertise `x-vessel-general.featureFlags=1` | next |
+| 4 | ENet control channel + AES-GCM frame decrypt + `MIC_DEMAND_*` parser | after 3d |
 | 5 | Send `MIC_AVAIL_READY` / `MIC_AVAIL_DEGRADED` / `MIC_AVAIL_NONE` from the CLI | after 4 |
 | 6 | Wire it into Phase 2.4 validation: ChaCha20-Poly1305 + HKDF + key rotation | Phase 2.4 |
 

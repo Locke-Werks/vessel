@@ -13,7 +13,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(vessel-test-client
-        VERSION 0.0.5
+        VERSION 0.0.6
         DESCRIPTION "Minimal CLI client for Vessel protocol validation."
         LANGUAGES CXX)
 
@@ -41,8 +41,10 @@ add_executable(vessel-test-client
         src/crypto.cpp
         src/launch.cpp
         src/pairing.cpp
+        src/rtsp.cpp
         src/serverinfo.cpp
         src/state.cpp
+        src/tcp.cpp
 )
 
 target_include_directories(vessel-test-client PRIVATE
@@ -53,6 +55,7 @@ target_link_libraries(vessel-test-client PRIVATE
         OpenSSL::SSL
         OpenSSL::Crypto
         ${CURL_LIBRARIES}
+        ws2_32   # Winsock — used by tcp.cpp for the RTSP TCP client
 )
 
 target_compile_options(vessel-test-client PRIVATE

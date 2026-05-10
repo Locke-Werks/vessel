@@ -19,6 +19,7 @@
 
 #include "launch.h"
 #include "pairing.h"
+#include "rtsp.h"
 #include "serverinfo.h"
 #include "state.h"
 
@@ -60,6 +61,8 @@ namespace {
       "                         Generates rikey/rikeyid, persists session-url.\n"
       "                         Default appid=0 streams the desktop. WARNING:\n"
       "                         this kicks off SudoVDA + the encoder on the host.\n"
+      "  rtsp                   RTSP OPTIONS round-trip — proves TCP/RTSP plumbing.\n"
+      "                         Stage 3d adds DESCRIBE/ANNOUNCE/SETUP/PLAY.\n"
       "  listen                 Open the control channel and print MIC_DEMAND_*\n"
       "                         frames (Stage 4 — not yet implemented).\n"
       "  respond <state>        Send MIC_AVAIL_READY|DEGRADED|NONE\n"
@@ -117,7 +120,7 @@ int main(int argc, char *argv[]) {
   }
 
   if (opts.show_version) {
-    std::puts("vessel-test-client 0.0.5 (Stage 3b — /launch streaming session)");
+    std::puts("vessel-test-client 0.0.6 (Stage 3c — RTSP OPTIONS round-trip)");
     return 0;
   }
 
@@ -174,6 +177,21 @@ int main(int argc, char *argv[]) {
     auto result = vtc::launch::run(cfg);
     std::printf("launch: %s\n", vtc::launch::describe(result));
     return result == vtc::launch::result_e::ok ? 0 : 1;
+  }
+
+  if (opts.subcommand == "rtsp") {
+    auto state = vtc::state::ensure(opts.state_dir);
+    if (!state) return 70;
+
+    vtc::rtsp::config_t cfg {
+      .host = opts.host,
+      .port = opts.port,
+      .state = *state,
+    };
+    // Only OPTIONS wired up in Stage 3c. Stage 3d adds the rest.
+    auto result = vtc::rtsp::options(cfg);
+    std::printf("rtsp options: %s\n", vtc::rtsp::describe(result));
+    return result == vtc::rtsp::result_e::ok ? 0 : 1;
   }
 
   if (opts.subcommand == "listen" || opts.subcommand == "respond") {

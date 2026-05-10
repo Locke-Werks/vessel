@@ -109,7 +109,13 @@ namespace vtc::launch {
       {"rikeyid", rikeyid_str},
       {"localAudioPlayMode", "0"},
       {"mode", "1920x1080x60"},
-      {"corever", "1"},
+      // corever=0 → plain RTSP (rtsp://). corever>=1 would use rtspenc://
+      // which wraps every RTSP message in Apollo's custom AES-GCM
+      // envelope keyed off rikey. The test client implements plain RTSP
+      // only — the demand-bridge validation does not depend on the RTSP
+      // *transport* being encrypted, only on the control-channel AEAD
+      // that lives below RTSP.
+      {"corever", "0"},
       {"surroundAudioInfo", "196610"},  // 2-channel stereo (matches Moonlight default)
     });
 
