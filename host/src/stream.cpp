@@ -451,6 +451,26 @@ namespace stream {
       // frame at seq=0 passes.
       std::int64_t last_incoming_seq {-1};
 
+      // Vessel Phase 2.4: per-session ChaCha20-Poly1305 cipher used for
+      // demand-bridge frames when the session has VESSEL_FF_AUDIO_AEAD
+      // negotiated. Key derived via HKDF-SHA256 from rikey + uuid +
+      // info="vessel-demand-bridge-v1" at session::alloc time.
+      //
+      // demand_aead_active is the runtime gate — set to true iff
+      // (config.vesselFeatureFlags & VESSEL_FF_AUDIO_AEAD). When false,
+      // demand-bridge frames take the legacy AES-128-GCM path through
+      // control_encrypted_t. When true, the new chacha20poly1305_t
+      // envelope (encryptedHeaderType = 0x0002) is used instead.
+      crypto::cipher::chacha20poly1305_t demand_aead;
+      bool demand_aead_active {false};
+      std::uint32_t demand_aead_seq {0};
+
+      // Vessel Phase 2.4: timestamp the demand-bridge key was last
+      // (re-)derived. Used by the 24h-rotation timer in
+      // controlBroadcastThread to fire MIC_DEMAND_KEY_ROTATE on schedule
+      // (spec §9). Initialized at session::alloc.
+      std::chrono::steady_clock::time_point demand_aead_key_age {};
+
       safe::mail_raw_t::event_t<video::hdr_info_t> hdr_queue;
     } control;
 
@@ -2473,6 +2493,32 @@ namespace stream {
         launch_session.gcm_key,
         false
       };
+
+      // Vessel Phase 2.4: derive the demand-bridge ChaCha20-Poly1305 key
+      // via HKDF-SHA256 from the per-session gcm_key, salted with the
+      // device uuid for cross-session unlinkability, with a domain-
+      // separation info tag so the same gcm_key never produces the same
+      // key bytes for different purposes (spec: docs/AUDIO_DEMAND_SPEC.md
+      // §9).
+      if (config.vesselFeatureFlags & VESSEL_FF_AUDIO_AEAD) {
+        std::string_view gcm_ikm {
+          reinterpret_cast<const char *>(launch_session.gcm_key.data()),
+          launch_session.gcm_key.size()
+        };
+        auto demand_key = crypto::hkdf_sha256(
+          gcm_ikm,
+          session->device_uuid,                // salt — per-client
+          "vessel-demand-bridge-v1",           // domain separation
+          crypto::cipher::chacha20poly1305_key_size);
+        if (demand_key.size() == crypto::cipher::chacha20poly1305_key_size) {
+          session->control.demand_aead = crypto::cipher::chacha20poly1305_t {demand_key};
+          session->control.demand_aead_active = true;
+          session->control.demand_aead_key_age = std::chrono::steady_clock::now();
+          BOOST_LOG(info) << "Vessel: demand-bridge AEAD activated (ChaCha20-Poly1305)";
+        } else {
+          BOOST_LOG(warning) << "Vessel: HKDF failed; falling back to AES-GCM for demand bridge";
+        }
+      }
 
       session->video.idr_events = mail->event<bool>(mail::idr);
       session->video.invalidate_ref_frames_events = mail->event<std::pair<int64_t, int64_t>>(mail::invalidate_ref_frames);

@@ -13,32 +13,41 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(vessel-test-client
-        VERSION 0.0.8
+        VERSION 0.0.9
         DESCRIPTION "Minimal CLI client for Vessel protocol validation."
-        LANGUAGES CXX)
+        LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-# Stage 2a deps:
-#   OpenSSL — self-signed cert generation, future PIN crypto, cipher work
-#   libcurl — HTTP/HTTPS client for the pairing handshake (and later the
-#             RTSP fallback that some Sunshine versions still gate behind
-#             plain HTTP). Apollo's host already depends on libcurl so the
-#             system package is guaranteed present in MSYS2 UCRT64.
-#
-# Stages 4+ will add the moonlight-common-c ENet vendored under
-# host/third_party/apollo_upstream/third-party/moonlight-common-c/enet.
+# Deps:
+#   OpenSSL — self-signed cert generation, PIN crypto, AES-128 ciphers
+#   libcurl — HTTP/HTTPS client for pairing + /serverinfo + /launch
+#   ENet    — UDP control channel for Stage 4 (linked from the vendored
+#             moonlight-common-c source under host/third_party/...)
+#   ws2_32  — Winsock for the RTSP TCP client
 
 find_package(OpenSSL REQUIRED)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(CURL REQUIRED libcurl)
 
+# Pull ENet straight from the apollo_upstream submodule. We don't want
+# to install enet headers/libs; we just want it linked statically into
+# this binary. ENET_NO_INSTALL keeps its CMakeLists from registering
+# install() rules. Disabling tests/examples keeps the build small.
+set(ENET_NO_INSTALL ON CACHE BOOL "" FORCE)
+add_subdirectory(
+  ${CMAKE_CURRENT_SOURCE_DIR}/../../host/third_party/apollo_upstream/third-party/moonlight-common-c/enet
+  ${CMAKE_CURRENT_BINARY_DIR}/_enet_build
+  EXCLUDE_FROM_ALL
+)
+
 add_executable(vessel-test-client
         src/main.cpp
         src/http.cpp
         src/crypto.cpp
+        src/control.cpp
         src/launch.cpp
         src/pairing.cpp
         src/rtsp.cpp
@@ -49,13 +58,16 @@ add_executable(vessel-test-client
 
 target_include_directories(vessel-test-client PRIVATE
         ${CURL_INCLUDE_DIRS}
+        ${CMAKE_CURRENT_SOURCE_DIR}/../../host/third_party/apollo_upstream/third-party/moonlight-common-c/enet/include
 )
 
 target_link_libraries(vessel-test-client PRIVATE
         OpenSSL::SSL
         OpenSSL::Crypto
         ${CURL_LIBRARIES}
-        ws2_32   # Winsock — used by tcp.cpp for the RTSP TCP client
+        enet
+        ws2_32
+        winmm  # ENet on Windows uses timeGetTime
 )
 
 target_compile_options(vessel-test-client PRIVATE
@@ -65,6 +77,3 @@ target_compile_options(vessel-test-client PRIVATE
         -Wno-unused-parameter
         ${CURL_CFLAGS_OTHER}
 )
-
-# Install: deliberately omitted. This tool is not part of the host
-# distribution and is not packaged by the NSIS installer.

@@ -1,0 +1,64 @@
+; Diaphragm — virtual microphone driver for Vessel
+; Copyright (C) 2026 Locke Werks
+; GPLv3
+
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = MEDIA
+ClassGuid   = {4d36e96c-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+DriverVer   = 05/10/2026,0.1.0.0
+CatalogFile = diaphragm.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir   = 13
+Diaphragm.CopyList = 13
+
+[SourceDisksNames]
+1 = %DiskName%
+
+[SourceDisksFiles]
+diaphragm.sys = 1
+
+[Manufacturer]
+%ManufacturerName% = Standard, NT$ARCH$
+
+[Standard.NT$ARCH$]
+%DiaphragmName% = Diaphragm_Install, ROOT\Diaphragm
+
+[Diaphragm_Install.NT]
+CopyFiles = Diaphragm.CopyList
+
+[Diaphragm.CopyList]
+diaphragm.sys
+
+[Diaphragm_Install.NT.HW]
+AddReg = Diaphragm_HW_AddReg
+
+[Diaphragm_HW_AddReg]
+HKR,,FriendlyName,,%DiaphragmName%
+
+[Diaphragm_Install.NT.Services]
+AddService = Diaphragm,0x00000002,Diaphragm_Service
+
+[Diaphragm_Service]
+DisplayName    = %DiaphragmService%
+ServiceType    = 1                  ; SERVICE_KERNEL_DRIVER
+StartType      = 3                  ; SERVICE_DEMAND_START
+ErrorControl   = 1                  ; SERVICE_ERROR_NORMAL
+ServiceBinary  = %13%\diaphragm.sys
+LoadOrderGroup = Audio
+
+[Diaphragm_Install.NT.Wdf]
+KmdfService = Diaphragm, Diaphragm_wdfsect
+
+[Diaphragm_wdfsect]
+KmdfLibraryVersion = 1.31
+
+[Strings]
+ProviderName     = "Locke Werks"
+ManufacturerName = "Vessel"
+DiskName         = "Diaphragm Driver Installation Disk"
+DiaphragmName    = "Diaphragm Virtual Microphone (Vessel)"
+DiaphragmService = "Diaphragm Virtual Microphone Service"

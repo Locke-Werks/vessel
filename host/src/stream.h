@@ -33,9 +33,14 @@ namespace stream {
   // Vessel feature-flag bits exchanged via x-vessel-general.featureFlags in
   // RTSP setup. A capability is active for a session only if both ends
   // advertise it (spec: docs/AUDIO_DEMAND_SPEC.md §2). Default 0 = legacy.
-  constexpr int VESSEL_FF_AUDIO_DEMAND = 0x0001;
+  constexpr int VESSEL_FF_AUDIO_DEMAND       = 0x0001;
   constexpr int VESSEL_FF_AUDIO_BIDIRECTIONAL = 0x0002;
-  constexpr int VESSEL_FF_HOST_SUPPORTED = VESSEL_FF_AUDIO_DEMAND;
+  constexpr int VESSEL_FF_AUDIO_AEAD         = 0x0004;  ///< Phase 2.4 — ChaCha20-Poly1305 on demand-bridge frames
+  constexpr int VESSEL_FF_KEY_ROTATION       = 0x0020;  ///< Phase 2.4 — 24h key rotation via control opcode
+  constexpr int VESSEL_FF_HOST_SUPPORTED =
+    VESSEL_FF_AUDIO_DEMAND |
+    VESSEL_FF_AUDIO_AEAD |
+    VESSEL_FF_KEY_ROTATION;
 
   /**
    * Vessel: notify the broadcast layer that the host's demand state has
