@@ -9,7 +9,7 @@ A remote desktop you host on your own Windows box and use from your iPad, Mac, o
 ## What's in it
 
 - **iPad as a real workstation.** Trackpad cursor, hardware keyboard with Cmd↔Ctrl remap, Apple Pencil that draws into Photoshop and signs PDFs in Adobe like a proper Wacom. The "Pro" sticker finally earns itself.
-- **Audio that doesn't fight you.** When something on the host opens the microphone — Teams, Zoom, a phone call routed through the box — your AirPods quietly switch to phone-call mode. When it ends, they go back to music. You'd think this would be standard. It isn't.
+- **Audio that doesn't fall apart when you talk.** Every other setup drops your earbuds to tinny hands-free-kit mono the instant a mic opens — you know the sound. On an iPad with AirPods, Vessel keeps full stereo *while* you talk: the host asks for the mic, your AirPods open a high-quality input without touching the music, and nobody on the call hears a tin can. LE Audio made it possible; we taught the desktop to ask for it.
 - **Desktop fidelity.** HEVC and AV1, HDR, 120Hz where the client supports it, color profiles that travel with the session. If you do design work, your reds stay red.
 - **Self-hosted, full stop.** Your machine, your network, your rules. The only thing leaving your house is the encrypted stream to your own devices.
 
@@ -29,7 +29,7 @@ Same GPLv3, end to end. The streaming pipeline is Apollo's, which is Sunshine's.
 | Streaming pipeline (capture, encode, transport) | Apollo / Sunshine |
 | Virtual display (SudoVDA) | Apollo, untouched |
 | Pairing | Sunshine, hardened with per-client keys and rotation |
-| Audio | Rebuilt — bidirectional, encrypted, comms-aware |
+| Audio | Rebuilt — bidirectional, encrypted, demand-driven over LE Audio |
 | Virtual microphone driver | New: Diaphragm |
 | Keyboard, mouse, trackpad | Apollo, with sane modifier remapping |
 | Gamepad, gyro, touch controller | Apollo, removed |

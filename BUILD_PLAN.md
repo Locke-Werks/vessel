@@ -10,7 +10,9 @@
 
 Vessel is a self-hosted remote desktop platform for productivity workloads. It inherits the streaming pipeline that the Sunshine/Apollo lineage proved out for gaming — sub-frame latency, hardware-accelerated HEVC/AV1, HDR, high refresh rates, virtual displays via SudoVDA — and rebuilds the input, audio, and peripheral layer around the assumption that the user is working, not gaming.
 
-The defining feature is **demand-aware bidirectional audio**. When a host application opens a microphone, the client device is signaled to switch its audio routing to a comms-capable profile (e.g., AirPods HFP), and back to high-fidelity playback (A2DP) when the demand ends. No other remote desktop protocol carries this signal. iOS already knows how to do the HFP↔A2DP dance — Vessel is the wire that tells it when.
+The defining feature is **demand-aware bidirectional audio**. When a host application opens a microphone, the host signals the iPad client, which brings up a high-quality capture route on the user's AirPods without disturbing playback. Both directions stay full-fidelity at once: stereo LC3 out, high-quality LC3 mic in. No profile switch, no quality collapse — Bluetooth LE Audio carries both streams simultaneously. No other remote desktop protocol carries this demand signal; LE Audio is what makes acting on it free. The iPad already knows how to keep both streams live — Vessel is the wire that tells it when.
+
+This rides Apple's `bluetoothHighQualityRecording` audio-session path (iPadOS 26+), and the scope is deliberate: **iPad client, AirPods, LE Audio — no fallback.** A client that can't bring up a high-quality capture route reports no mic for the session and the host falls back to its local mic or silence; the client never drops to narrowband HFP. iPhone is out of scope on purpose — CallKit-aware apps don't get LE Audio routing there, which would reintroduce exactly the compromise this design exists to avoid.
 
 ### Differentiators (the wedge)
 
@@ -26,6 +28,7 @@ The defining feature is **demand-aware bidirectional audio**. When a host applic
 - Telemetry, analytics, crash reporting (zero, period — opt-in or otherwise)
 - Per-app launching (apps.json model). Productivity users want "the desktop," not "this app." Defer reshaping until Phase 4.
 - Mobile-style OSD overlays designed for game streaming
+- iPhone client. CallKit-aware apps don't get LE Audio routing on iPhone, which breaks the demand-audio model. iPad-only is a design constraint, not a backlog item.
 
 ### License
 
@@ -353,7 +356,7 @@ This is what no one else has.
   - Optional: per-process whitelist (only fire for Oracle, Teams, Zoom, etc.)
   - Optional: per-process blacklist (suppress for known noisy daemons)
 - Heartbeat every 5 seconds while demand is active, so a dropped client gets a definitive state on reconnect
-- Fail-safe: if the session monitor crashes or stalls, host fires `MIC_DEMAND_STOP` and stops sending heartbeats, so the client returns to A2DP automatically
+- Fail-safe: if the session monitor crashes or stalls, host fires `MIC_DEMAND_STOP` and stops sending heartbeats, so the client releases the capture route and returns to playback-only automatically
 
 **Protocol (extends `docs/PROTOCOL.md`):**
 
@@ -373,7 +376,7 @@ MIC_DEMAND_HEARTBEAT  host → client: still want mic, every 5s
 MIC_AVAIL_READY       client → host: I've reconfigured for capture, send away
   payload: { sample_rate: u32, channels: u8 }
 
-MIC_AVAIL_DEGRADED    client → host: I can't open a comms profile right now
+MIC_AVAIL_DEGRADED    client → host: I can't bring up a capture route right now
   payload: { reason_code: u8 }
 
 MIC_AVAIL_NONE        client → host: I don't have a mic at all (e.g. tablet w/o mic)
@@ -439,21 +442,22 @@ The thing that makes AirPods Just Work.
 INACTIVE
   ↓ (session start)
 PLAYBACK              ← AVAudioSession category .playback, mode .default
-  ↑                     iOS routes via A2DP to AirPods, full fidelity
+  ↑                     iPad routes stereo LC3 to AirPods over LE Audio, full fidelity
   | (MIC_DEMAND_STOP)
   ↓ (MIC_DEMAND_START)
-PLAY_AND_RECORD       ← AVAudioSession category .playAndRecord, mode .voiceChat
-                        iOS switches AirPods to HFP automatically
+PLAY_AND_RECORD       ← .playAndRecord + option .bluetoothHighQualityRecording
+                        iPad opens an LC3 capture route over LE Audio
+                        Playback stays full-fidelity stereo — no profile switch
                         Capture starts, MIC_AVAIL_READY sent
-                        Audio quality drops (it's HFP), but mic is alive
 ```
 
 **Apple-specific details:**
-- `.playAndRecord` with `.voiceChat` mode triggers HFP switchover for AirPods — this is the magic call
-- `.allowBluetooth` option set for input route selection
-- `.defaultToSpeaker` if no headphones connected, so iPad speakers handle output
+- `.playAndRecord` with the `.bluetoothHighQualityRecording` category option (iPadOS 26+) keeps AirPods on LE Audio for capture instead of collapsing to HFP — this is the call that makes the feature work
+- Deliberately do **not** set `.allowBluetoothHFP`: with no HFP fallback option present, a route that can't do high-quality capture yields no Bluetooth input, and the client reports `MIC_AVAIL_DEGRADED` rather than transmitting narrowband audio
+- `.defaultToSpeaker` if no headphones connected, so iPad speakers/mic handle the session
 - Listen for `AVAudioSession.routeChangeNotification` and re-evaluate on hardware changes (AirPods connect/disconnect mid-session)
-- On `MIC_DEMAND_STOP`, deactivate with `.notifyOthersOnDeactivation` — releases AirPods back to A2DP cleanly
+- On `MIC_DEMAND_STOP`, deactivate with `.notifyOthersOnDeactivation` — releases the capture route cleanly; stereo playback continues
+- Detect high-quality availability from the activated input format (sample rate / route port type) and report the negotiated rate in `MIC_AVAIL_READY`; iPadOS 26 exposes no direct "hi-fi active" query, so confirming this is a Phase 3.3 validation item
 - Background audio entitlement required (we are streaming audio in the background); document the App Review justification clearly
 
 **Tasks:**
@@ -461,7 +465,7 @@ PLAY_AND_RECORD       ← AVAudioSession category .playAndRecord, mode .voiceCha
 - 3.3.2 Bind to protocol messages: `MIC_DEMAND_START` triggers transition, etc.
 - 3.3.3 Microphone capture pipeline (AVAudioEngine), Opus encode, AEAD encrypt, transmit
 - 3.3.4 Route change handling — graceful response when AirPods drop or a wired mic is plugged in mid-session
-- 3.3.5 `MIC_AVAIL_DEGRADED` path — when the OS denies a comms profile, signal cleanly so the host can fall back to host-local mic if available
+- 3.3.5 `MIC_AVAIL_DEGRADED` path — when a high-quality capture route can't be brought up (pre-26 OS, non-LE-Audio output, mic busy, permission denied), signal cleanly so the host falls back to host-local mic if available. There is no HFP fallback on the client; degraded means no client mic for the session.
 
 ### 3.4 Trackpad / pointer support
 
@@ -514,7 +518,7 @@ The sleeper killer feature.
 ### Phase 3 exit criteria
 
 - TestFlight build with full feature set
-- AirPods auto-flip works reliably across the iOS versions and AirPods generations the developer owns and tests
+- High-quality LE Audio capture comes up reliably on the supported iPad + AirPods matrix (iPadOS 26+), across the hardware the developer owns and tests
 - Sub-100ms latency on the demand bridge end-to-end
 - Trackpad, hardware keyboard, Apple Pencil all functional
 - 30 days of daily personal use across the owned iPad / AirPods test matrix without P0 issues. **Solo testing — no external TestFlight beta.**
@@ -691,7 +695,7 @@ Hard rules, drawn from the Specter Point design language and adapted for Vessel:
 | R1 | Apollo's protocol layer too entangled to extend cleanly | Low | High | Phase 0 spike specifically tests this. Kill criterion in place. |
 | R2 | WDK signing through Azure Trusted Signing requires manual portal steps per build | Medium | High | Validate signing pipeline early in Phase 2. Have cross-signing fallback path identified. |
 | R3 | App Store rejection on background audio entitlement | Medium | High | Document the technical justification cleanly. Voidlink and Moonlight cleared review with similar entitlements; precedent exists. Budget two rejection cycles in the timeline. |
-| R4 | AirPods HFP switchover doesn't actually work the way the docs say | Low | High | Validate on real hardware in Phase 0.8 follow-up before committing to Phase 3 design |
+| R4 | LE Audio high-quality capture doesn't behave as documented on the target hardware | Low | Medium | Largely retired: simultaneous stereo-out + hi-fi mic-in over LE Audio confirmed in daily use on iPad + AirPods Pro 3. Residual risk is wiring Vessel's `AVAudioSession` correctly (`bluetoothHighQualityRecording`, iPadOS 26+); validated in Phase 3.3. |
 | R5 | iOS base unavailable / unbuildable | Low | Medium | Phase 0.8 resolved: pivoted to `moonlight-stream/moonlight-ios`. Closed. |
 | R6 | Bus factor — solo developer, baby on the way, day job | High | High | Document obsessively. Local backups + offline doc rigor through closed dev. Public-mirror coverage begins at launch, not before — closed-source phase concentrates the bus-factor risk. |
 | R7 | ClassicOldSong reaction to the fork | Low | Low | Outreach is the last act before flipping public, polished product in hand. Offer to upstream the AEAD encryption work to Apollo if he wants it. Lands as "here's what I built" rather than "here's what I'm planning." |

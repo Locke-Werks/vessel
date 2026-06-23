@@ -1,6 +1,6 @@
 # Audio Demand Bridge — Specification
 
-> The defining feature of Vessel. When a host application opens the default capture endpoint, the client device's audio session reconfigures for capture; when the demand ends, it reverts to playback fidelity. iOS already knows the dance — Vessel is the wire that tells it when.
+> The defining feature of Vessel. When a host application opens the default capture endpoint, the iPad client brings up a high-quality LE Audio capture route on the user's AirPods; when the demand ends, it releases the route and playback continues uninterrupted. Both directions stay full-fidelity — no profile switch, no quality collapse. The iPad already knows how to keep both streams live — Vessel is the wire that tells it when.
 
 **Status:** authoritative draft. Phase 2 implementation reads from this doc. Changes go through PRs scoped to `docs(audio-demand-spec): ...`.
 
@@ -13,7 +13,7 @@
 ### Goals
 
 1. **The host signals demand.** When any host process opens the default audio capture endpoint, the host emits a control message to the connected client. When the last process releases capture, the host emits a stop message.
-2. **The client adapts its audio session in response.** On iOS, that means switching `AVAudioSession` from `.playback` to `.playAndRecord` with mode `.voiceChat`, which causes iOS to renegotiate AirPods to HFP automatically. On other clients (desktop, Android), it means whatever the equivalent audio-stack reconfiguration is.
+2. **The client adapts its audio session in response.** On the iPad, that means switching `AVAudioSession` from `.playback` to `.playAndRecord` with the `bluetoothHighQualityRecording` category option (iPadOS 26+), which brings up a high-quality LC3 capture route on AirPods over LE Audio without disturbing stereo playback. On desktop clients, it means the equivalent audio-stack reconfiguration for the selected input device.
 3. **Round-trip latency under 100 ms p95** from the moment a host process opens capture to the moment the client confirms readiness.
 4. **Encrypted on the wire.** Every demand-bridge control frame is AEAD-encrypted with a per-client key (Phase 2.4). Replay-protected by monotonic nonce.
 5. **Fail safe.** Any error in the bridge — host crash, network drop, client unable to comply — leaves the client's audio session in playback mode (the high-fidelity default), not stuck mid-call.
@@ -24,6 +24,12 @@
 - The bridge does **not** implement client-side mic capture. That is `Vocal Cord` on iOS (BUILD_PLAN.md §6.3), and the equivalent on desktop clients.
 - The bridge does **not** filter on application identity by default. Any process opening capture is a trigger. A whitelist / blacklist filter is configurable (see §8.2).
 - The bridge does **not** assume the client has a microphone. Clients without a mic respond with `MIC_AVAIL_NONE` and the host suppresses retries for the session lifetime.
+
+### Target hardware (the client mic path)
+
+The demand-driven *client mic* path is scoped to **iPad + AirPods + Bluetooth LE Audio, iPadOS 26+. No fallback.** The high-quality capture route relies on Apple's `bluetoothHighQualityRecording` audio-session option; hardware or OS that can't provide it yields `MIC_AVAIL_DEGRADED`, and the host uses its local mic or silence. The client never drops to HFP — narrowband Bluetooth capture is a non-goal, not a degraded mode. iPhone is excluded: CallKit-aware apps don't get LE Audio routing there.
+
+Audio *output* (host to client) is unaffected and works on any client with any headphones — it is ordinary playback. Desktop clients (BUILD_PLAN.md §8) capture from their selected OS input device and are not subject to the LE Audio constraint.
 
 ---
 
@@ -100,8 +106,8 @@ Sent by the client after it has reconfigured its audio session for capture and i
 +---------+------------------+--------------+
 ```
 
-- `sample_rate` (4 bytes, little-endian): the rate the client will encode at. Typical values: 16000, 24000, 48000.
-- `channels` (1 byte): 1 for mono (HFP-typical), 2 for stereo (rare on capture).
+- `sample_rate` (4 bytes, little-endian): the rate the client will encode at. LE Audio LC3 capture reports 24000 or 48000; the host resamples as needed.
+- `channels` (1 byte): 1 for mono, 2 for stereo. LC3 capture is typically mono.
 
 #### `MIC_AVAIL_DEGRADED` — opcode `0x6021`
 
@@ -116,7 +122,7 @@ Sent by the client when the OS denied the requested audio-session profile. The h
 
 - `reason_code` (1 byte):
   - `0x01` — system permission denied (e.g., no mic permission granted to the app)
-  - `0x02` — comms profile unavailable (e.g., no Bluetooth headset attached, or Bluetooth in error state)
+  - `0x02` — high-quality capture route unavailable (no LE Audio AirPods attached, pre-26 OS, or the link can't carry high-quality input)
   - `0x03` — client mic in use by another app (e.g., user is on a phone call already)
   - `0x04` — client OS rejected the requested format
   - `0x05` — unknown / other (free-form; details in client log)
@@ -180,9 +186,9 @@ The host MUST suppress further demand-bridge attempts for the lifetime of the se
 
 ---
 
-## 5. Client-side state machine (iOS — Vocal Cord)
+## 5. Client-side state machine (iPadOS — Vocal Cord)
 
-iOS-specific. The same conceptual states apply on desktop clients with platform-specific audio APIs (CoreAudio on macOS, PipeWire/PulseAudio on Linux, WASAPI on Windows).
+iPad-specific. The same conceptual states apply on desktop clients with platform-specific audio APIs (CoreAudio on macOS, PipeWire/PulseAudio on Linux, WASAPI on Windows).
 
 ```
                  MIC_DEMAND_STOP  /
@@ -195,10 +201,11 @@ iOS-specific. The same conceptual states apply on desktop clients with platform-
                                             │
                                             │  AVAudioSession.setCategory(
                                             │     .playAndRecord,
-                                            │     mode: .voiceChat,
-                                            │     options: [.allowBluetooth,
+                                            │     mode: .default,
+                                            │     options: [.bluetoothHighQualityRecording,
                                             │               .defaultToSpeaker])
-                                            │  → iOS routes AirPods to HFP
+                                            │  → iPad opens an LC3 capture route
+                                            │    over LE Audio; playback unaffected
                                             ▼
                                        ┌──────────┐
                                        │ CAPTURING│
@@ -207,22 +214,30 @@ iOS-specific. The same conceptual states apply on desktop clients with platform-
 
 ### State definitions
 
-| State | iOS audio session |
+| State | iPad audio session |
 |---|---|
-| `PLAYBACK` | Category `.playback`, mode `.default`. AirPods on A2DP. Full-fidelity stereo. No mic. |
-| `RECONFIG` | Transition state. `setCategory(.playAndRecord, mode: .voiceChat)` is in flight. AirPods are switching from A2DP to HFP. iOS owns the timing here (typically 200–800 ms). |
-| `CAPTURING` | Category `.playAndRecord`, mode `.voiceChat`. AirPods on HFP. Mono mic input + mono output. Audio quality drops (it's HFP), but mic is alive. |
+| `PLAYBACK` | Category `.playback`, mode `.default`. AirPods on LE Audio. Full-fidelity stereo. No mic. |
+| `RECONFIG` | Transition state. `setCategory(.playAndRecord, options: .bluetoothHighQualityRecording)` is in flight. The iPad is bringing up an LC3 capture route; playback is not interrupted. iPadOS owns the timing; expected to be quick since the LE Audio link is already live, but measure in Phase 3. |
+| `CAPTURING` | Category `.playAndRecord`, mode `.default` with `.bluetoothHighQualityRecording`. High-quality LC3 mic input plus full-fidelity stereo output, simultaneously, over LE Audio. No quality penalty. |
 
 ### Transitions
 
-- `PLAYBACK → RECONFIG`: triggered by `MIC_DEMAND_START`. Client calls `setCategory(.playAndRecord, mode: .voiceChat, options: [.allowBluetooth, .defaultToSpeaker])` then `setActive(true)`.
-- `RECONFIG → CAPTURING`: triggered by `AVAudioSession.routeChangeNotification` confirming the new route is active. Client emits `MIC_AVAIL_READY` to host.
-- `RECONFIG → degraded path`: if `setCategory` throws or the route change times out (1.5 sec), client emits `MIC_AVAIL_DEGRADED` with the appropriate reason code and stays in `PLAYBACK`.
-- `CAPTURING → PLAYBACK`: triggered by `MIC_DEMAND_STOP` *or* by `heartbeat-miss-timeout` (3 missed heartbeats). Client calls `setCategory(.playback, mode: .default)` then `setActive(false, options: .notifyOthersOnDeactivation)`. AirPods return to A2DP.
+- `PLAYBACK → RECONFIG`: triggered by `MIC_DEMAND_START`. Client calls `setCategory(.playAndRecord, mode: .default, options: [.bluetoothHighQualityRecording, .defaultToSpeaker])` then `setActive(true)`. The HFP fallback option (`.allowBluetoothHFP`) is deliberately omitted — see §5.1.
+- `RECONFIG → CAPTURING`: triggered by `AVAudioSession.routeChangeNotification` confirming a high-quality input route is active. Client verifies the input is high-quality (see §5.1), then emits `MIC_AVAIL_READY` with the negotiated sample rate.
+- `RECONFIG → degraded path`: if `setCategory` throws, the route change times out (1.5 sec), or the activated input is not high-quality, client emits `MIC_AVAIL_DEGRADED` with the appropriate reason code and stays in `PLAYBACK`. The client does not transmit narrowband Bluetooth audio.
+- `CAPTURING → PLAYBACK`: triggered by `MIC_DEMAND_STOP` *or* by `heartbeat-miss-timeout` (3 missed heartbeats). Client calls `setCategory(.playback, mode: .default)` then `setActive(false, options: .notifyOthersOnDeactivation)`. The capture route is released; stereo playback continues.
+
+### 5.1 No HFP fallback (by design)
+
+Apple's `bluetoothHighQualityRecording` option treats `allowBluetoothHFP` as an automatic fallback: if the high-quality route is unavailable, the OS silently drops to narrowband HFP. Vessel does not want that. The client requests `bluetoothHighQualityRecording` **without** `allowBluetoothHFP`, so the OS has no HFP path to fall back to — capture either comes up high-quality over LE Audio or does not come up over Bluetooth at all.
+
+iPadOS 26 exposes no direct "is high-quality recording active" query, so the client confirms quality from the activated input: the `currentRoute` input port type and the input node's sample rate. A rate at or below 16 kHz, or a route that resolved to an HFP port, is treated as not-high-quality and yields `MIC_AVAIL_DEGRADED` (`reason_code = 0x02`). The exact, reliable detection signal is a Phase 3.3 validation item.
+
+This encodes the project scope decision: **iPad + AirPods + LE Audio, no fallback.** Narrowband Bluetooth capture is a non-goal, not a degraded mode.
 
 ### Edge cases
 
-- **Hardware change mid-session.** User unplugs wired mic, AirPods disconnect, etc. Client receives `AVAudioSession.routeChangeNotification` and re-evaluates. If still in `CAPTURING` and the new route lacks input capability, client emits `MIC_AVAIL_DEGRADED` (`reason_code = 0x02`) and transitions to `PLAYBACK`.
+- **Hardware change mid-session.** User unplugs wired mic, AirPods disconnect, etc. Client receives `AVAudioSession.routeChangeNotification` and re-evaluates. If still in `CAPTURING` and the new route can't carry high-quality input, client emits `MIC_AVAIL_DEGRADED` (`reason_code = 0x02`) and transitions to `PLAYBACK`.
 - **Permission revoked mid-session.** User goes into Settings and revokes mic permission. Next `setCategory(.playAndRecord)` will fail. Client emits `MIC_AVAIL_DEGRADED` (`reason_code = 0x01`).
 - **Background suspension.** iOS may suspend the app even with the background audio entitlement (rare, but possible under memory pressure). On resume, client recomputes state from the most recent `MIC_DEMAND_*` message it has received and reconciles. If the client missed a `MIC_DEMAND_STOP` while suspended, the heartbeat-miss timer kicks it back to `PLAYBACK` cleanly.
 
@@ -232,7 +247,7 @@ iOS-specific. The same conceptual states apply on desktop clients with platform-
 
 ### 6.1 Network loss during `ACTIVE`
 
-- Client side: heartbeat-miss timer (15 sec) → revert to `PLAYBACK`. AirPods return to A2DP.
+- Client side: heartbeat-miss timer (15 sec) → revert to `PLAYBACK`. The capture route is released; stereo playback continues.
 - Host side: ENet's connection-loss detection fires → host considers the client gone, transitions all state to `IDLE`. Next mic-open event after reconnect re-fires `MIC_DEMAND_START`.
 
 ### 6.2 Host process crash
@@ -272,11 +287,11 @@ Target: **< 100 ms p95** from "host process opens default capture endpoint" to "
 | Encrypt | AEAD encrypt control frame | 1 | ChaCha20-Poly1305 on a tiny payload. |
 | Network | ENet send + travel + receive | 20 | Typical LAN RTT is 1–5 ms; 20 ms gives margin for Wi-Fi or worse. |
 | Decrypt + parse | Client side | 1 | Trivial. |
-| iOS reconfigure | `setCategory(.playAndRecord)` + AirPods HFP renegotiate | 60 | iOS owns this. AirPods Pro Gen 2 on iOS 18 measured 200–500 ms in informal testing — **this is the variable component and the reason p95 < 100 ms is aspirational on AirPods specifically.** Wired headsets and built-in iPad mic should hit the budget cleanly. |
+| iPad reconfigure | `setCategory(.playAndRecord, .bluetoothHighQualityRecording)` route-up | 30 | iPadOS owns this. No A2DP→HFP teardown happens — the LE Audio link is already live for playback, so bringing up the capture direction should be quick. Treat 30 ms as a hypothesis until measured on hardware in Phase 3. |
 | Confirm | `MIC_AVAIL_READY` round trip | 7 | Same as detect path in reverse. |
-| **Total** | | **~100 ms** | |
+| **Total** | | **~70 ms** | |
 
-The budget is tight specifically because of the AirPods HFP renegotiation. Acceptance criteria for Phase 2.3 success is: "demand → audio in client mic capture is reliable, with no dropped audio when the renegotiation lags." If p95 doesn't hit 100 ms, the protocol still works; AirPods users just experience a brief silence at the start of the call. That's acceptable.
+Under the old HFP design the AirPods profile renegotiation (200–500 ms) blew this budget; eliminating the profile switch is what brings p95 < 100 ms into reach. The capability is sound — simultaneous high-quality playback and capture over LE Audio is confirmed in daily use on iPad + AirPods Pro 3 — but the route-up *latency* under Vessel's specific session configuration is unmeasured. Acceptance criteria for Phase 2.3 stays: demand → client mic capture is reliable, with no dropped audio while the route comes up. If the route-up lags, the worst case is a brief silence at the start of capture, not a quality drop.
 
 ---
 
@@ -304,7 +319,7 @@ demand_bridge_heartbeat_ms = 5000
 
 ### 8.2 Per-client settings (iOS app)
 
-iOS client surfaces a single toggle for the user: "Switch to phone-call mode automatically when the desktop wants the mic." Default on. Off disables the demand-bridge capability negotiation from the client side; the client behaves as legacy.
+The iPad client surfaces a single toggle for the user: "Let the desktop use your microphone automatically when it needs it." Default on. Off disables the demand-bridge capability negotiation from the client side; the client behaves as legacy.
 
 No per-client filter rules. Filtering is host-side only; the host knows which apps wanted the mic, the client doesn't.
 
@@ -337,10 +352,11 @@ These are deferred to other docs / future PRs:
 
 | # | Question | Resolution path |
 |---|---|---|
-| 1 | Does iOS reliably switch AirPods to HFP within a usable budget on every supported iOS version? | Phase 0.8 follow-up validation on real hardware. Currently assumed "yes." If not, the latency budget in §7 needs revising and the user-visible behavior may need to be "first half-second of the call is silent" with explicit UX. |
-| 2 | What does the host do if the client mic is sample-rate-locked at 8 kHz (older HFP) but the host expects 48 kHz mono? | Resampling on host. Already standard in Apollo's audio path; no new code. Document in DRIVER_NOTES.md when Diaphragm sample-rate handling is implemented. |
+| 1 | What is the reliable signal that `bluetoothHighQualityRecording` actually produced a high-quality LC3 route (vs. silently failing)? | Phase 3.3 on-hardware validation. iPadOS 26 exposes no direct query; candidate signals are the input sample rate and the `currentRoute` port type (§5.1). The platform capability itself — simultaneous stereo-out + hi-fi mic-in over LE Audio — is already confirmed in daily use. |
+| 2 | What is the route-up latency for `bluetoothHighQualityRecording` under Vessel's session config? | Measure in Phase 3. The LE Audio link is already live for playback, so bringing up capture should be far faster than the old HFP renegotiation, but the §7 30 ms figure is a hypothesis until measured. |
 | 3 | Does the `MIC_DEMAND_HEARTBEAT` need a sequence number to detect lost-but-not-disconnected gaps? | Probably not, given monotonic nonce already gives ordering. Revisit if real-world testing shows missed-heartbeat false positives. |
 | 4 | Is 3-second `ANTICIPATING` timeout too aggressive on slow Bluetooth links? | Validate in Phase 3 testing. Easy to bump to 5 sec if real numbers say so. |
+| 5 | Minimum iPadOS / AirPods matrix to state as a hard requirement? | `bluetoothHighQualityRecording` is iPadOS 26+. Pin the exact supported AirPods models in Phase 3 once tested; the design assumes AirPods Pro 3 and treats LE Audio as mandatory. |
 
 ---
 
