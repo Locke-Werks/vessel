@@ -26,7 +26,8 @@ public enum SpectrumOpcode {
     ///   u32 hz_x_1000      (refresh rate * 1000)
     ///   u32 icc_len
     ///   u8  icc_bytes[icc_len]
-    public static let displayProfile: UInt16 = 0x6040
+    /// Opcode per docs/PROTOCOL.md registry (client block); 0x6040 is camera.
+    public static let displayProfile: UInt16 = 0x6068
 }
 
 public final class Spectrum {
@@ -38,7 +39,7 @@ public final class Spectrum {
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(displayDidChange(_:)),
-            name: UIScreen.didChangeNotification,
+            name: UIScreen.modeDidChangeNotification,
             object: nil
         )
     }

@@ -9,7 +9,7 @@
     <key>CFBundleExecutable</key>
     <string>$(EXECUTABLE_NAME)</string>
     <key>CFBundleIdentifier</key>
-    <string>com.lockewerks.vessel</string>
+    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
@@ -17,22 +17,16 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
-    <key>UILaunchStoryboardName</key>
-    <string>LaunchScreen</string>
+    <key>UILaunchScreen</key>
+    <dict/>
     <key>UIRequiredDeviceCapabilities</key>
     <array>
-        <string>armv7</string>
-    </array>
-    <key>UISupportedInterfaceOrientations</key>
-    <array>
-        <string>UIInterfaceOrientationLandscapeLeft</string>
-        <string>UIInterfaceOrientationLandscapeRight</string>
-        <string>UIInterfaceOrientationPortrait</string>
+        <string>arm64</string>
     </array>
     <key>UISupportedInterfaceOrientations~ipad</key>
     <array>
@@ -42,9 +36,11 @@
         <string>UIInterfaceOrientationPortraitUpsideDown</string>
     </array>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Vessel routes mic audio to the host machine when the host requests it (calls, dictation, voice notes).</string>
+    <string>Vessel forwards this iPad's microphone to your host machine when an app on the host asks for it, so calls and dictation use your iPad's mic.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Vessel forwards this iPad's camera to your host machine when an app on the host opens the camera, so video calls use your iPad's camera.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
-    <string>Vessel triggers iOS to switch Bluetooth headsets to phone-call mode when the host needs the mic.</string>
+    <string>Vessel brings up high-quality Bluetooth capture on your AirPods when the host requests the microphone, keeping playback in full stereo.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Vessel connects to your Vessel host on your local network.</string>
     <key>NSBonjourServices</key>
@@ -56,7 +52,8 @@
     <key>UIBackgroundModes</key>
     <array>
         <string>audio</string>
-        <string>voip</string>
     </array>
+    <key>ITSAppUsesNonExemptEncryption</key>
+    <false/>
 </dict>
 </plist>
