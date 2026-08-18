@@ -1,6 +1,17 @@
+<div align="center">
+
+<img src="assets/vessel.ico" width="96" alt="Vessel">
+
 # Vessel
 
 **Remote desktop, self-hosted. Yes, another fork.**
+
+[![license](https://img.shields.io/badge/license-GPLv3-d6262a?style=flat-square)](LICENSE)
+![platform](https://img.shields.io/badge/platform-Windows%2011%20host-d6262a?style=flat-square)
+
+</div>
+
+---
 
 A remote desktop you host on your own Windows box and use from your iPad, Mac, or Linux machine. Forked from Apollo, which forked Sunshine, which forked NVIDIA's GameStream — a thing NVIDIA killed because too many people liked it. The streaming pipeline is theirs and it's good. We took it and threw out everything that assumed you were here to play Cyberpunk.
 
