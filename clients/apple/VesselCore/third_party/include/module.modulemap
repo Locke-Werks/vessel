@@ -1,0 +1,6 @@
+module CMoonlight {
+    header "../moonlight-common-c/src/Limelight.h"
+    header "VesselShim.h"
+    link "expat"
+    export *
+}

@@ -1,0 +1,66 @@
+name: Vessel
+options:
+  bundleIdPrefix: com.lockewerks
+  createIntermediateGroups: true
+  deploymentTarget:
+    macOS: "15.0"
+    iOS: "18.0"
+packages:
+  VesselKit:
+    path: VesselKit
+  VesselCore:
+    path: VesselCore
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: KVJL9RB8BY
+targets:
+  Vessel-macOS:
+    type: application
+    platform: macOS
+    sources:
+      - path: Vessel-macOS
+    dependencies:
+      - package: VesselCore
+      - package: VesselKit
+    settings:
+      base:
+        PRODUCT_NAME: Vessel
+        PRODUCT_BUNDLE_IDENTIFIER: com.lockewerks.vessel.mac
+        INFOPLIST_FILE: Vessel-macOS/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Vessel-macOS/Vessel.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        # Homebrew libcrypto/libopus are not signed by the team, so the
+        # entitlements disable library validation until they ship as an
+        # xcframework.
+        ENABLE_HARDENED_RUNTIME: YES
+        COMBINE_HIDPI_IMAGES: YES
+  Vessel-iOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Vessel-iOS
+        excludes: ["README.md"]
+    dependencies:
+      # VesselCore joins once OpenSSL and libopus are xcframeworks; the
+      # Homebrew builds it links today are macOS only.
+      - package: VesselKit
+    settings:
+      base:
+        PRODUCT_NAME: Vessel
+        PRODUCT_BUNDLE_IDENTIFIER: com.lockewerks.vessel
+        INFOPLIST_FILE: Vessel-iOS/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGNING_ALLOWED: NO
+schemes:
+  Vessel-macOS:
+    build:
+      targets:
+        Vessel-macOS: all
+  Vessel-iOS:
+    build:
+      targets:
+        Vessel-iOS: all
