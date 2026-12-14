@@ -24,8 +24,9 @@ targets:
     sources:
       - path: Vessel-macOS
     dependencies:
+      # VesselKit's Vocal Cord is built on AVAudioSession, which macOS lacks;
+      # it joins the macOS target once that module is gated per platform.
       - package: VesselCore
-      - package: VesselKit
     settings:
       base:
         PRODUCT_NAME: Vessel

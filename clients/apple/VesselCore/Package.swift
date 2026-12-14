@@ -1,4 +1,4 @@
-// swift-tools-version: 5.9
+// swift-tools-version: 6.0
 // Vessel: productivity remote desktop
 // Copyright (C) 2026 Locke Werks
 // GPLv3, see LICENSE
@@ -87,5 +87,6 @@ let package = Package(
             dependencies: ["VesselCore"],
             path: "Tests/VesselCoreTests"
         ),
-    ]
+    ],
+    swiftLanguageModes: [.v5]
 )
