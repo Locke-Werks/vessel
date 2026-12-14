@@ -463,7 +463,7 @@ namespace config {
     },  // software
 
     {},  // nv
-    true,  // nv_realtime_hags
+    false,  // nv_realtime_hags: realtime froze NVENC until restart after VRAM overcommit
     true,  // nv_opengl_vulkan_on_dxgi
     true,  // nv_sunshine_high_power_mode
     {},  // nv_legacy
