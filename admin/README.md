@@ -19,7 +19,7 @@ admin\run-admin.cmd
 | Setting | Env var | QSettings key | Default |
 | --- | --- | --- | --- |
 | API base URL | `VESSEL_ADMIN_URL` | `host/url` | `https://localhost:47990` |
-| Pinned certificate | `VESSEL_ADMIN_CERT` | `host/cert` | `%ProgramFiles%/Apollo/config/credentials/cacert.pem` |
+| Pinned certificate | `VESSEL_ADMIN_CERT` | `host/cert` | `%ProgramFiles%/Vessel/config/credentials/cacert.pem` |
 
 The host certificate is self-signed. It is accepted only when the peer
 certificate is identical to the pinned file; with no readable pin every TLS

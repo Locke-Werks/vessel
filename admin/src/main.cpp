@@ -20,7 +20,7 @@ int main(int argc, char *argv[]) {
   // <install>/config/credentials. Overridable for non-default installs.
   QSettings s;
   const QString defaultCert =
-    QDir::fromNativeSeparators(qEnvironmentVariable("ProgramFiles", "C:/Program Files")) + "/Apollo/config/credentials/cacert.pem";
+    QDir::fromNativeSeparators(qEnvironmentVariable("ProgramFiles", "C:/Program Files")) + "/Vessel/config/credentials/cacert.pem";
   const QUrl base(qEnvironmentVariable("VESSEL_ADMIN_URL", s.value("host/url", "https://localhost:47990").toString()));
   const QString cert = qEnvironmentVariable("VESSEL_ADMIN_CERT", s.value("host/cert", defaultCert).toString());
 
