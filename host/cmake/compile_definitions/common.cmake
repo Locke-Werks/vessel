@@ -154,3 +154,6 @@ list(APPEND SUNSHINE_EXTERNAL_LIBRARIES
         ${Boost_LIBRARIES}
         ${OPENSSL_LIBRARIES}
         ${PLATFORM_LIBRARIES})
+
+# Vessel camera forwarding (TelePresence receiver via a Rust staticlib).
+include(${CMAKE_MODULE_PATH}/targets/telepresence.cmake)
