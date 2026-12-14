@@ -80,15 +80,18 @@ final class StreamController: ObservableObject {
 
     func start() {
         let s = session, app = app, info = info
-        Task.detached {
+        Task.detached { [weak self] in
             do {
                 try await s.start(app: app, serverInfo: info)
             } catch {
-                await MainActor.run { [weak self] in
-                    self?.stage = "\(error)"
-                }
+                let message = "\(error)"
+                await self?.setStage(message)
             }
         }
+    }
+
+    private func setStage(_ s: String) {
+        stage = s
     }
 
     func stop() {

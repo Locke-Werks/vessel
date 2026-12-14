@@ -78,7 +78,7 @@ final class AppModel: ObservableObject {
 
     func pair(_ h: HostState) {
         guard let info = h.info else { return }
-        let pin = String(format: "%04d", Int.random(in: 0...9999))
+        let pin = String(format: "%04d", Int32.random(in: 0...9999))
         pairingPIN = pin
         status = "Enter \(pin) on the host"
         Task {

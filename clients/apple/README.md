@@ -1,6 +1,20 @@
-# Vessel — iOS client
+# Vessel: Apple clients
 
-Two trees:
+## Layout (Workstream D)
+
+- `VesselCore/`: Swift package. `CMoonlight` compiles the vendored `third_party/moonlight-common-c` submodule (with enet and nanors) plus a small OpenSSL/libopus shim; `VesselCore` is the Swift API: `HostDiscovery` (mDNS `_nvstream._tcp`), `HostClient` (serverinfo, pairing via upstream `LiNextPairingStep`, app list, launch, cancel; mTLS with a Keychain-stored identity and a Keychain-pinned host certificate), `StreamSession` (LiStartConnection with video, audio and connection callbacks bridged to Swift), `SampleBufferBuilder`, `OpusAudioPlayer`, `KeyMap`.
+- `Vessel-macOS/`: native SwiftUI client. No Moonlight UI or code beyond the vendored protocol library.
+- `Vessel-iOS/`: the earlier skeleton; links VesselKit only for now.
+- `VesselKit/`: Vocal Cord, Quill, Spectrum.
+- `project.yml`: `xcodegen generate` produces `Vessel.xcodeproj` with both app targets.
+
+Build on a Mac: `brew install openssl@3 opus xcodegen`, `git submodule update --init --recursive`, then `xcodegen generate && xcodebuild -scheme Vessel-macOS build`. OpenSSL and libopus are linked from `/opt/homebrew` and are not embedded in the app bundle, so the build runs only on a Mac with those formulae installed. A prebuilt xcframework replaces them before iOS work or distribution.
+
+Submodule clones: `git clone --recurse-submodules`, or `git submodule update --init --recursive` after a plain clone.
+
+---
+
+Earlier notes, from before the move out of `clients/ios`:
 
 - **`VesselKit/`** — Vessel-authored Swift library. Drops into a Moonlight-iOS fork as a Swift package. Owns the headline features: Vocal Cord (audio session orchestrator), Quill (Apple Pencil → Wintab), Spectrum (ICC profile transmission). Built and tested independently of the streaming engine.
 - **`Vessel/`** — App-shell skeleton. Xcode project assets, Specter Point UI baseline, app delegate. The full streaming engine fork-merges from `moonlight-stream/moonlight-ios`; that submodule lands at `clients/ios/moonlight-ios/` when Phase 3.1 starts.
