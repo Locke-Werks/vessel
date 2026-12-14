@@ -56,4 +56,8 @@ No TelePresence pairing runs. Both ends use the certificates they already exchan
 
 ### 3.4 Media and control
 
-After `Hello`, the TelePresence control and datagram formats apply as specified upstream. The host sends `Stats` once a second. In the current host build, received frames are metered (frame rate, bitrate) but not yet decoded into the virtual camera sink.
+After `Hello`, the TelePresence control and datagram formats apply as specified upstream. The host sends `Stats` once a second.
+
+Video: the host decodes the H.264 access units with the Windows Media Foundation H.264 decoder (software, low-latency mode) and publishes NV12 through the TelePresence shared-memory sink (`Global\TelePresence.Sink.Video.v1`, format in `Locke-Werks/telepresence` `docs/sink-format.md`), which the "TelePresence Camera" reads. The host attaches to that section only once the camera has created it, that is once some application has opened the camera. A resolution change in the stream changes the published format in place. The host sends `RequestKeyframe` when it starts without a keyframe, after a reported video loss, after a decode error and when its decode queue overflows, at most once per 500 ms; until the keyframe arrives it drops the stream rather than decode against a broken reference chain. When the session ends the host clears the section, so the camera shows no signal immediately.
+
+Audio: the client's microphone (Opus) is received and counted in the bitrate but is not decoded or routed to any audio device in the current host build.
