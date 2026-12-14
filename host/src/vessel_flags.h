@@ -24,6 +24,8 @@ namespace stream {
   constexpr int VESSEL_FF_AUDIO_BIDIRECTIONAL = 0x0002;
   constexpr int VESSEL_FF_AUDIO_AEAD          = 0x0004;  ///< Phase 2.4 — ChaCha20-Poly1305 on demand-bridge frames
   constexpr int VESSEL_FF_KEY_ROTATION        = 0x0020;  ///< Phase 2.4 — 24h key rotation via control opcode
+  // 0x0008 and 0x0010 are reserved for PENCIL_INK and COLOR_PROFILE (BUILD_PLAN.md).
+  constexpr int VESSEL_FF_CAMERA_FWD          = 0x0040;  ///< Client camera/mic over TelePresence QUIC (docs/PROTOCOL.md)
 
   // The host advertises this mask in x-vessel-general.featureFlags. Only bits
   // the host actually honors on the wire belong here: a client that negotiates
@@ -34,6 +36,10 @@ namespace stream {
   // absent. Each is re-added here in the same change that makes it real. The
   // test_vessel_flags tripwire fails the build if this mask ever advertises a
   // bit outside the implemented allowlist maintained alongside it.
+  //
+  // CAMERA_FWD is not part of this constant because whether the host honors it
+  // depends on the build and on the camera_forwarding option; rtsp.cpp ORs in
+  // telepresence::host_camera_flags() at runtime.
   constexpr int VESSEL_FF_HOST_SUPPORTED =
     VESSEL_FF_AUDIO_DEMAND;
 }  // namespace stream

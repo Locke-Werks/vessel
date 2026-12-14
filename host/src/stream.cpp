@@ -41,6 +41,7 @@ extern "C" {
 #include "stream.h"
 #include "sync.h"
 #include "system_tray.h"
+#include "telepresence/receiver.h"
 #include "thread_safe.h"
 #include "utility.h"
 
@@ -2361,6 +2362,10 @@ namespace stream {
         // Cancel the kill task if we manage to return from this function
         task_pool.cancel(force_kill);
       });
+
+      // Before the joins so the camera side-channel does not keep accepting
+      // frames for a session that is already shutting down.
+      telepresence::on_session_end(session.launch_session_id);
 
       BOOST_LOG(debug) << "Waiting for video to end..."sv;
       session.videoThread.join();
