@@ -59,9 +59,10 @@ add_custom_target(vessel_telepresence_ffi DEPENDS "${VESSEL_TP_LIB}")
 add_library(vessel::telepresence STATIC IMPORTED GLOBAL)
 set_target_properties(vessel::telepresence PROPERTIES IMPORTED_LOCATION "${VESSEL_TP_LIB}")
 if(WIN32)
-    # System libraries the Rust std, tokio and ring pull in on Windows.
+    # System libraries the Rust std, tokio and ring pull in on Windows, plus
+    # COM and Media Foundation for the H.264 decoder.
     set_property(TARGET vessel::telepresence PROPERTY INTERFACE_LINK_LIBRARIES
-            ws2_32 userenv ntdll bcrypt advapi32 kernel32 synchronization)
+            ws2_32 userenv ntdll bcrypt advapi32 kernel32 synchronization ole32 mfplat mfuuid)
 endif()
 
 list(APPEND SUNSHINE_TARGET_DEPENDENCIES vessel_telepresence_ffi)

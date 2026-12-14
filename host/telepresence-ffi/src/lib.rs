@@ -15,6 +15,9 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+#[cfg(windows)]
+pub mod decode;
+
 use tp_proto::{ControlMessage, Endpoint, EndpointConfig, Fingerprint, Identity, MediaEvent, PeerStore, Session};
 
 /// Accepts exactly one fingerprint and never learns another. `pin` is a no-op
@@ -214,6 +217,8 @@ async fn accept_loop(ep: Arc<Endpoint>, shared: Arc<Shared>) {
     }
 }
 
+const KEYFRAME_REQUEST_INTERVAL: Duration = Duration::from_millis(500);
+
 async fn run_session(session: Arc<Session>, shared: &Shared) -> String {
     // recv_control is not cancel safe, so it gets its own task rather than a
     // select! arm that could drop half a frame.
@@ -228,6 +233,15 @@ async fn run_session(session: Arc<Session>, shared: &Shared) -> String {
         let _ = bye_tx.send(());
     });
 
+    // Decoded frames go to the TelePresence virtual camera. Dropping the
+    // worker when this function returns clears the section, so the camera
+    // goes black the moment the session ends.
+    #[cfg(windows)]
+    let decoder = decode::DecodeWorker::spawn(decode::ShmOut::camera());
+    // At most one RequestKeyframe per interval: while the decoder waits for
+    // a keyframe it asks on every frame, and the sender needs one, not thirty.
+    let mut last_kf_request: Option<Instant> = None;
+
     let mut tick = tokio::time::interval(Duration::from_secs(1));
     let mut window = Instant::now();
     let (mut frames, mut bytes) = (0u32, 0u64);
@@ -235,10 +249,30 @@ async fn run_session(session: Arc<Session>, shared: &Shared) -> String {
         tokio::select! {
             _ = &mut bye_rx => return "peer closed".into(),
             ev = session.recv_media() => match ev {
-                // Decoding into the tp-vcam shared-memory sink is not wired
-                // yet; frames are counted so status reflects a live stream.
-                Ok(MediaEvent::Video(f)) => { frames += 1; bytes += f.data.len() as u64; }
+                Ok(MediaEvent::Video(f)) => {
+                    frames += 1;
+                    bytes += f.data.len() as u64;
+                    #[cfg(windows)]
+                    {
+                        decoder.push(decode::Unit { data: f.data.to_vec(), timestamp_us: f.timestamp_us, keyframe: f.keyframe });
+                        if decoder.take_keyframe_request()
+                            && last_kf_request.is_none_or(|t| t.elapsed() >= KEYFRAME_REQUEST_INTERVAL)
+                        {
+                            last_kf_request = Some(Instant::now());
+                            if let Err(e) = session.send_control(&ControlMessage::RequestKeyframe).await {
+                                shared.set_error(&e);
+                                return e.to_string();
+                            }
+                        }
+                    }
+                }
+                // The client's microphone is not routed anywhere yet; see
+                // docs/PROTOCOL.md. Counted so the bitrate is honest.
                 Ok(MediaEvent::Audio(f)) => { bytes += f.data.len() as u64; }
+                Ok(MediaEvent::Loss { kind: tp_proto::StreamKind::Video, .. }) => {
+                    #[cfg(windows)]
+                    decoder.request_keyframe();
+                }
                 Ok(MediaEvent::Loss { .. }) => {}
                 Err(e) => { shared.set_error(&e); return e.to_string(); }
             },
