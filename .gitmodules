@@ -1,3 +1,6 @@
 [submodule "host/third_party/apollo_upstream"]
 	path = host/third_party/apollo_upstream
 	url = https://github.com/ClassicOldSong/Apollo.git
+[submodule "clients/apple/VesselCore/third_party/moonlight-common-c"]
+	path = clients/apple/VesselCore/third_party/moonlight-common-c
+	url = https://github.com/moonlight-stream/moonlight-common-c
