@@ -8,12 +8,14 @@
 
   // local includes
   #include "nvenc_utils.h"
+  #include "src/platform/windows/vram_guard.h"
 
 namespace nvenc {
 
   nvenc_d3d11_on_cuda::nvenc_d3d11_on_cuda(ID3D11Device *d3d_device):
       nvenc_d3d11(NV_ENC_DEVICE_TYPE_CUDA),
       d3d_device(d3d_device) {
+    removal_probe_device = d3d_device;
   }
 
   nvenc_d3d11_on_cuda::~nvenc_d3d11_on_cuda() {
@@ -134,6 +136,7 @@ namespace nvenc {
         BOOST_LOG(error) << "NvEnc: couldn't create input texture";
         return false;
       }
+      vram_guard::protect(d3d_input_texture.GetInterfacePtr());
     }
 
     {

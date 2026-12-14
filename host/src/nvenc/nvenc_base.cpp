@@ -7,6 +7,8 @@
 
 // standard includes
 #include <format>
+#include <algorithm>
+#include <chrono>
 
 // local includes
 #include "src/config.h"
@@ -14,6 +16,26 @@
 #include "src/utility.h"
 
 #define MAKE_NVENC_VER(major, minor) ((major) | ((minor) << 24))
+
+namespace nvenc {
+
+  namespace {
+    thread_local int probe_depth = 0;
+  }  // namespace
+
+  probe_scope_t::probe_scope_t() {
+    ++probe_depth;
+  }
+
+  probe_scope_t::~probe_scope_t() {
+    --probe_depth;
+  }
+
+  bool in_probe_scope() {
+    return probe_depth > 0;
+  }
+
+}  // namespace nvenc
 
 // Make sure we check backwards compatibility when bumping the Video Codec SDK version
 // Things to look out for:
@@ -117,6 +139,12 @@ namespace nvenc {
     encoder_params.height = client_config.height;
     encoder_params.buffer_format = buffer_format;
     encoder_params.rfi = true;
+    {
+      const int soft = std::clamp(config.wait_soft_ms, 1, 60000);
+      const int hard = in_probe_scope() ? soft : std::clamp(config.wait_hard_ms, soft, 60000);
+      encoder_params.wait_soft_ms = static_cast<uint32_t>(soft);
+      encoder_params.wait_hard_ms = static_cast<uint32_t>(hard);
+    }
 
     NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS session_params = {min_struct_version(NV_ENC_OPEN_ENCODE_SESSION_EX_PARAMS_VER)};
     session_params.device = device;
@@ -385,6 +413,7 @@ namespace nvenc {
       BOOST_LOG(error) << "NvEnc: NvEncInitializeEncoder() failed: " << last_nvenc_error_string;
       return false;
     }
+    encoder_initialized = true;
 
     if (async_event_handle) {
       NV_ENC_EVENT_PARAMS event_params = {min_struct_version(NV_ENC_EVENT_PARAMS_VER)};
@@ -393,6 +422,7 @@ namespace nvenc {
         BOOST_LOG(error) << "NvEnc: NvEncRegisterAsyncEvent() failed: " << last_nvenc_error_string;
         return false;
       }
+      async_event_registered = true;
     }
 
     NV_ENC_CREATE_BITSTREAM_BUFFER create_bitstream_buffer = {min_struct_version(NV_ENC_CREATE_BITSTREAM_BUFFER_VER)};
@@ -457,13 +487,48 @@ namespace nvenc {
   }
 
   void nvenc_base::destroy_encoder() {
+    // The SDK requires a flush before resources are freed. Freeing them under a frame abandoned
+    // mid-flight is what left teardown threads blocked in the driver until VRAM pressure ended,
+    // each still holding its whole session's memory. Only an initialized encoder with a registered
+    // event can be flushed, and every wait is bounded, so a hung driver delays a teardown at most.
+    if (encoder && encoder_initialized && async_event_registered) {
+      const uint32_t drain_ms = std::max<uint32_t>(encoder_params.wait_hard_ms, 1000);
+      bool drained = true;
+      if (device_lost()) {
+        drained = false;
+        BOOST_LOG(warning) << "NvEnc: device removed, skipping the end-of-stream flush";
+      } else if (frame_in_flight && !wait_for_async_event(drain_ms)) {
+        // The flush would share this event with the late frame and could not be told apart.
+        drained = false;
+        BOOST_LOG(warning) << "NvEnc: abandoned frame still in flight after " << drain_ms << " ms, skipping the end-of-stream flush";
+      }
+
+      if (drained) {
+        if (in_flight_input) {
+          if (nvenc_failed(nvenc->nvEncUnmapInputResource(encoder, in_flight_input))) {
+            BOOST_LOG(error) << "NvEnc: NvEncUnmapInputResource() failed: " << last_nvenc_error_string;
+          }
+          in_flight_input = nullptr;
+        }
+
+        NV_ENC_PIC_PARAMS eos_params = {min_struct_version(NV_ENC_PIC_PARAMS_VER, 4, 6)};
+        eos_params.encodePicFlags = NV_ENC_PIC_FLAG_EOS;
+        eos_params.completionEvent = async_event_handle;
+        if (nvenc_failed(nvenc->nvEncEncodePicture(encoder, &eos_params))) {
+          BOOST_LOG(warning) << "NvEnc: end-of-stream flush failed: " << last_nvenc_error_string;
+        } else if (!wait_for_async_event(drain_ms)) {
+          BOOST_LOG(warning) << "NvEnc: end-of-stream flush not signaled after " << drain_ms << " ms";
+        }
+      }
+    }
+
     if (output_bitstream) {
       if (nvenc_failed(nvenc->nvEncDestroyBitstreamBuffer(encoder, output_bitstream))) {
         BOOST_LOG(error) << "NvEnc: NvEncDestroyBitstreamBuffer() failed: " << last_nvenc_error_string;
       }
       output_bitstream = nullptr;
     }
-    if (encoder && async_event_handle) {
+    if (encoder && async_event_registered) {
       NV_ENC_EVENT_PARAMS event_params = {min_struct_version(NV_ENC_EVENT_PARAMS_VER)};
       event_params.completionEvent = async_event_handle;
       if (nvenc_failed(nvenc->nvEncUnregisterAsyncEvent(encoder, &event_params))) {
@@ -485,10 +550,15 @@ namespace nvenc {
 
     encoder_state = {};
     encoder_params = {};
+    encoder_initialized = false;
+    async_event_registered = false;
+    frame_in_flight = false;
+    in_flight_input = nullptr;
   }
 
   nvenc_encoded_frame nvenc_base::encode_frame(uint64_t frame_index, bool force_idr) {
-    if (!encoder) {
+    // An abandoned frame may still own the single output buffer; this session is finished.
+    if (!encoder || frame_in_flight) {
       return {};
     }
 
@@ -533,9 +603,30 @@ namespace nvenc {
     lock_bitstream.outputBitstream = output_bitstream;
     lock_bitstream.doNotWait = async_event_handle ? 1 : 0;
 
-    if (async_event_handle && !wait_for_async_event(100)) {
-      BOOST_LOG(error) << "NvEnc: frame " << frame_index << " encode wait timeout";
-      return {};
+    if (async_event_handle && !wait_for_async_event(encoder_params.wait_soft_ms)) {
+      // A frame past the soft limit is usually waiting on VRAM paging, not hung. Abandoning the
+      // session here rebuilt it under the same pressure while the abandoned sessions kept their
+      // memory, so keep waiting on the same event and give up only at the hard limit.
+      if (device_lost()) {
+        // A removed device never signals; give up now rather than after the hard limit.
+        BOOST_LOG(error) << "NvEnc: device removed while frame " << frame_index << " was encoding";
+        return {};
+      }
+      const auto now = std::chrono::steady_clock::now();
+      if (now - encoder_state.last_stall_log > std::chrono::seconds(2)) {
+        encoder_state.last_stall_log = now;
+        BOOST_LOG(warning) << "NvEnc: frame " << frame_index << " still encoding after " << encoder_params.wait_soft_ms
+                           << " ms, waiting up to " << encoder_params.wait_hard_ms << " ms";
+        on_encode_stall(frame_index);
+      }
+      if (!wait_for_async_event(encoder_params.wait_hard_ms - encoder_params.wait_soft_ms)) {
+        BOOST_LOG(error) << "NvEnc: frame " << frame_index << " encode wait timeout";
+        // The frame is still reading its input, so the unmap waits for destroy_encoder().
+        unmap_guard.disable();
+        in_flight_input = mapped_input_buffer.mappedResource;
+        frame_in_flight = true;
+        return {};
+      }
     }
 
     if (nvenc_failed(nvenc->nvEncLockBitstream(encoder, &lock_bitstream))) {

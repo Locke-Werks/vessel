@@ -4,6 +4,9 @@
  */
 #pragma once
 
+// standard includes
+#include <chrono>
+
 // lib includes
 #include <ffnvcodec/nvEncodeAPI.h>
 
@@ -18,6 +21,22 @@
  * @brief Standalone NVENC encoder
  */
 namespace nvenc {
+
+  /**
+   * @brief While one is alive on a thread, encoders created on that thread keep the stock
+   *        100 ms frame wait. Encoder probes run synchronously on a launch thread and must stay fast.
+   */
+  struct probe_scope_t {
+    probe_scope_t();
+    ~probe_scope_t();
+    probe_scope_t(const probe_scope_t &) = delete;
+    probe_scope_t &operator=(const probe_scope_t &) = delete;
+  };
+
+  /**
+   * @brief Whether the calling thread is inside a `probe_scope_t`.
+   */
+  bool in_probe_scope();
 
   /**
    * @brief Abstract platform-agnostic base of standalone NVENC encoder.
@@ -104,6 +123,21 @@ namespace nvenc {
       return false;
     }
 
+    /**
+     * @brief Optional. Called (rate-limited) when a frame misses the soft wait limit, for diagnostics.
+     * @param frame_index Index of the slow frame.
+     */
+    virtual void on_encode_stall(uint64_t frame_index) {
+    }
+
+    /**
+     * @brief Optional. Whether the underlying device was removed (GPU reset). A removed device
+     *        never signals completion, so the extended waits must not be spent on it.
+     */
+    virtual bool device_lost() {
+      return false;
+    }
+
     bool nvenc_failed(NVENCSTATUS status);
 
     /**
@@ -126,6 +160,8 @@ namespace nvenc {
       NV_ENC_BUFFER_FORMAT buffer_format = NV_ENC_BUFFER_FORMAT_UNDEFINED;
       uint32_t ref_frames_in_dpb = 0;
       bool rfi = false;
+      uint32_t wait_soft_ms = 100;
+      uint32_t wait_hard_ms = 3000;
     } encoder_params;
 
     std::string last_nvenc_error_string;
@@ -144,11 +180,18 @@ namespace nvenc {
     NV_ENC_OUTPUT_PTR output_bitstream = nullptr;
     uint32_t minimum_api_version = 0;
 
+    // Kept out of encoder_state, which create_encoder() resets after both are set.
+    bool encoder_initialized = false;  ///< nvEncInitializeEncoder() succeeded.
+    bool async_event_registered = false;  ///< nvEncRegisterAsyncEvent() succeeded.
+    bool frame_in_flight = false;  ///< A frame was abandoned at the hard wait limit and may still complete.
+    NV_ENC_INPUT_PTR in_flight_input = nullptr;  ///< Its mapped input, unmapped only once it has completed.
+
     struct {
       uint64_t last_encoded_frame_index = 0;
       bool rfi_needs_confirmation = false;
       std::pair<uint64_t, uint64_t> last_rfi_range;
       logging::min_max_avg_periodic_logger<double> frame_size_logger = {debug, "NvEnc: encoded frame sizes in kB", ""};
+      std::chrono::steady_clock::time_point last_stall_log;
     } encoder_state;
   };
 

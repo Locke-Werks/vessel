@@ -1114,6 +1114,9 @@ namespace config {
 
     int_between_f(vars, "nvenc_preset", video.nv.quality_preset, {1, 7});
     int_between_f(vars, "nvenc_vbv_increase", video.nv.vbv_percentage_increase, {0, 400});
+    int_between_f(vars, "nvenc_wait_soft_ms", video.nv.wait_soft_ms, {10, 1000});
+    int_between_f(vars, "nvenc_wait_hard_ms", video.nv.wait_hard_ms, {100, 10000});
+    bool_f(vars, "nvenc_vram_protect", video.nv.vram_protect);
     bool_f(vars, "nvenc_spatial_aq", video.nv.adaptive_quantization);
     generic_f(vars, "nvenc_twopass", video.nv.two_pass, nv::twopass_from_view);
     bool_f(vars, "nvenc_h264_cavlc", video.nv.h264_cavlc);

@@ -51,6 +51,17 @@ namespace nvenc {
 
     // Intra refresh for clients that doesn't request keyframe correctly
     bool intra_refresh = false;
+
+    // An encode normally completes in a few milliseconds, but under VRAM pressure the GPU can stall
+    // for seconds while memory is paged. Giving up at the soft limit used to tear the session down
+    // and rebuild it under the same pressure, so warn at the soft limit and give up only at the hard one.
+    int wait_soft_ms = 100;
+    int wait_hard_ms = 3000;
+
+    // Reserve video memory for this process and give Apollo's own surfaces maximum eviction priority,
+    // so VidMm demotes other processes' memory first. Both are hints to Windows, not guarantees, and
+    // neither reaches NVENC's driver-internal buffers.
+    bool vram_protect = true;
   };
 
 }  // namespace nvenc

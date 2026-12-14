@@ -3,9 +3,14 @@
  * @brief Definitions for video.
  */
 // standard includes
+#include <algorithm>
 #include <atomic>
 #include <bitset>
+#include <chrono>
+#include <condition_variable>
 #include <list>
+#include <map>
+#include <mutex>
 #include <thread>
 
 // lib includes
@@ -1900,7 +1905,92 @@ namespace video {
     return nullptr;
   }
 
-  void encode_run(
+  namespace {
+    /**
+     * @brief Encoder sessions still being destroyed on detached threads.
+     *        Each keeps its VRAM until its destructor returns. Starting new sessions meanwhile let
+     *        Apollo stack nine of them (8.9 GB) during VRAM pressure in testing, deepening the very
+     *        pressure that stalled the first one.
+     */
+    struct teardown_entry_t {
+      std::chrono::steady_clock::time_point started;
+      bool reported_stuck = false;  ///< The "presumed stuck" warning is logged once per teardown.
+    };
+
+    struct teardown_tracker_t {
+      std::mutex mutex;
+      std::condition_variable cv;
+      std::map<uint64_t, teardown_entry_t> pending;  ///< id -> teardown still running
+      uint64_t next_id = 0;
+    };
+
+    // Never destroyed: detached teardown threads can outlive static destruction at exit.
+    teardown_tracker_t &teardown_tracker = *new teardown_tracker_t;
+
+    /**
+     * @brief How long a teardown may take before it is presumed stuck in the driver.
+     *        destroy_encoder() spends at most two bounded waits of max(hard limit, 1 s) on its own.
+     */
+    std::chrono::milliseconds teardown_lost_after() {
+      return std::chrono::milliseconds(2 * std::max(config::video.nv.wait_hard_ms, 1000) + 2000);
+    }
+
+    /**
+     * @brief Wait for encoder teardowns that are still plausibly progressing, so a new session does
+     *        not allocate on top of an old one. Teardowns older than `teardown_lost_after()` are no
+     *        longer waited for, and the whole wait is capped, so a wedged driver can delay a new
+     *        session but never block it.
+     * @param max_wait Upper bound on this wait.
+     * @param should_stop Returns true when the stream is ending and waiting should stop.
+     */
+    template<class F>
+    void wait_for_encoder_teardowns(std::chrono::milliseconds max_wait, F &&should_stop) {
+      const auto lost_after = teardown_lost_after();
+      std::unique_lock lk(teardown_tracker.mutex);
+      const auto start = std::chrono::steady_clock::now();
+      bool logged = false;
+      while (!should_stop()) {
+        const auto now = std::chrono::steady_clock::now();
+        int live = 0;
+        int newly_lost = 0;
+        for (auto &[id, entry] : teardown_tracker.pending) {
+          if (now - entry.started < lost_after) {
+            ++live;
+          } else if (!entry.reported_stuck) {
+            entry.reported_stuck = true;
+            ++newly_lost;
+          }
+        }
+        if (newly_lost) {
+          BOOST_LOG(warning) << "vramguard: " << newly_lost << " encoder teardown(s) presumed stuck in the driver, no longer waiting for them";
+        }
+        if (live == 0) {
+          return;
+        }
+        if (now - start >= max_wait) {
+          BOOST_LOG(warning) << "vramguard: starting the next encoder session with " << live << " teardown(s) still releasing memory";
+          return;
+        }
+        if (!logged) {
+          BOOST_LOG(info) << "vramguard: waiting for " << live << " encoder teardown(s) to release their memory";
+          logged = true;
+        }
+        teardown_tracker.cv.wait_for(lk, std::chrono::milliseconds(100));
+      }
+    }
+
+    /**
+     * @brief Why encode_run() returned. Only the failures warrant backing off before the next session.
+     */
+    enum class encode_run_end_e {
+      failed_to_start,  ///< The session could not be created or primed
+      encode_error,  ///< Converting or encoding a frame failed
+      reinit,  ///< The capture side is reinitializing
+      stopped,  ///< The stream is ending
+    };
+  }  // namespace
+
+  encode_run_end_e encode_run(
     int &frame_nr,  // Store progress of the frame number
     safe::mail_t mail,
     img_event_t images,
@@ -1913,7 +2003,7 @@ namespace video {
   ) {
     auto session = make_encode_session(disp.get(), encoder, config, disp->width, disp->height, std::move(encode_device));
     if (!session) {
-      return;
+      return encode_run_end_e::failed_to_start;
     }
 
     // As a workaround for NVENC hangs and to generally speed up encoder reinit,
@@ -1924,10 +2014,21 @@ namespace video {
     // streaming to continue without requiring a full restart of Sunshine.
     auto fail_guard = util::fail_guard([&encoder, &session] {
       if (encoder.flags & ASYNC_TEARDOWN) {
-        std::thread encoder_teardown_thread {[session = std::move(session)]() mutable {
+        uint64_t teardown_id;
+        {
+          std::lock_guard lg(teardown_tracker.mutex);
+          teardown_id = teardown_tracker.next_id++;
+          teardown_tracker.pending.emplace(teardown_id, teardown_entry_t {std::chrono::steady_clock::now()});
+        }
+        std::thread encoder_teardown_thread {[session = std::move(session), teardown_id]() mutable {
           BOOST_LOG(info) << "Starting async encoder teardown";
           session.reset();
           BOOST_LOG(info) << "Async encoder teardown complete";
+          {
+            std::lock_guard lg(teardown_tracker.mutex);
+            teardown_tracker.pending.erase(teardown_id);
+          }
+          teardown_tracker.cv.notify_all();
         }};
         encoder_teardown_thread.detach();
       }
@@ -1954,7 +2055,7 @@ namespace video {
       // in a separate scope.
       auto dummy_img = disp->alloc_img();
       if (!dummy_img || disp->dummy_img(dummy_img.get()) || session->convert(*dummy_img)) {
-        return;
+        return encode_run_end_e::failed_to_start;
       }
     }
 
@@ -1964,12 +2065,14 @@ namespace video {
       // Encode the dummy img only once
       if (encode(frame_nr++, *session, packets, channel_data, std::chrono::steady_clock::now())) {
         BOOST_LOG(error) << "Could not encode dummy video packet"sv;
-        return;
+        return encode_run_end_e::encode_error;
       }
 
       while (true) {
-        if (shutdown_event->peek() || !images->running() || (reinit_event.peek())) {
-          return;
+        if (shutdown_event->peek() || !images->running()) {
+          return encode_run_end_e::stopped;
+        } else if (reinit_event.peek()) {
+          return encode_run_end_e::reinit;
         } else {
           std::this_thread::sleep_for(300ms);
         }
@@ -1978,6 +2081,7 @@ namespace video {
 
     std::chrono::steady_clock::time_point encode_frame_timestamp;
     bool missing_frame_timestamp_warning_logged = false;
+    auto run_end = encode_run_end_e::stopped;
 
     while (true) {
       // Break out of the encoding loop if any of the following are true:
@@ -1987,7 +2091,12 @@ namespace video {
       //
       // If we have to reinit before we have received any captured frames, we will encode
       // the blank dummy frame just to let Moonlight know that we're alive.
-      if (shutdown_event->peek() || !images->running() || (reinit_event.peek() && frame_nr > 1)) {
+      if (shutdown_event->peek() || !images->running()) {
+        run_end = encode_run_end_e::stopped;
+        break;
+      }
+      if (reinit_event.peek() && frame_nr > 1) {
+        run_end = encode_run_end_e::reinit;
         break;
       }
 
@@ -2032,6 +2141,7 @@ namespace video {
 
           if (session->convert(*img)) {
             BOOST_LOG(error) << "Could not convert image"sv;
+            run_end = encode_run_end_e::encode_error;
             break;
           }
 
@@ -2043,17 +2153,21 @@ namespace video {
 
           encode_frame_timestamp += encode_frame_threshold;
         } else if (!images->running()) {
+          run_end = encode_run_end_e::stopped;
           break;
         }
       }
 
       if (encode(frame_nr++, *session, packets, channel_data, frame_timestamp)) {
         BOOST_LOG(error) << "Could not encode video packet"sv;
+        run_end = encode_run_end_e::encode_error;
         break;
       }
 
       session->request_normal_frame();
     }
+
+    return run_end;
   }
 
   input::touch_port_t make_port(platf::display_t *display, const config_t &config) {
@@ -2388,7 +2502,20 @@ namespace video {
     // Encoding takes place on this thread
     platf::adjust_thread_priority(platf::thread_priority_e::high);
 
+    auto stream_ending = [&]() {
+      return shutdown_event->peek() || !images->running();
+    };
+    std::chrono::milliseconds backoff {0};
+
     while (!shutdown_event->peek() && images->running()) {
+      // Before taking a display reference, so a pending capture reinit is not held up by us.
+      // A stream's first session waits only briefly, so a new client is never left without video.
+      const auto max_wait = frame_nr == 1 ? std::chrono::milliseconds(3000) : teardown_lost_after();
+      wait_for_encoder_teardowns(max_wait, stream_ending);
+      if (stream_ending()) {
+        break;
+      }
+
       // Wait for the main capture event when the display is being reinitialized
       if (ref->reinit_event.peek()) {
         std::this_thread::sleep_for(20ms);
@@ -2398,11 +2525,15 @@ namespace video {
       std::shared_ptr<platf::display_t> display;
       {
         auto lg = ref->display_wp.lock();
-        if (ref->display_wp->expired()) {
-          continue;
+        if (!ref->display_wp->expired()) {
+          display = ref->display_wp->lock();
         }
-
-        display = ref->display_wp->lock();
+      }
+      if (!display) {
+        // Poll like the reinit branch above instead of spinning, and outside the lock, which the
+        // capture thread needs in order to publish the display.
+        std::this_thread::sleep_for(20ms);
+        continue;
       }
 
       auto &encoder = *chosen_encoder;
@@ -2426,7 +2557,8 @@ namespace video {
       }
       hdr_event->raise(std::move(hdr_info));
 
-      encode_run(
+      const int frames_before = frame_nr;
+      const auto run_end = encode_run(
         frame_nr,
         mail,
         images,
@@ -2437,6 +2569,24 @@ namespace video {
         *ref->encoder_p,
         channel_data
       );
+      display.reset();
+
+      // Retrying a failed session at once only allocates again into the same full card, so back
+      // off, doubling up to 4 s. Reinit and shutdown are not failures. A session that produced
+      // frames before failing starts the ladder over.
+      const bool failed = run_end == encode_run_end_e::failed_to_start || run_end == encode_run_end_e::encode_error;
+      if (!failed) {
+        backoff = std::chrono::milliseconds(0);
+      } else if (!stream_ending()) {
+        const bool produced_frames = frame_nr - frames_before >= 2;
+        backoff = (produced_frames || !backoff.count()) ? std::chrono::milliseconds(250) : std::min(backoff * 2, std::chrono::milliseconds(4000));
+        BOOST_LOG(warning) << "vramguard: encoder session " << (run_end == encode_run_end_e::failed_to_start ? "failed to start" : "failed")
+                           << ", retrying in " << backoff.count() << " ms";
+        const auto until = std::chrono::steady_clock::now() + backoff;
+        while (std::chrono::steady_clock::now() < until && !stream_ending()) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        }
+      }
     }
   }
 
@@ -2719,6 +2869,13 @@ namespace video {
     if (chosen_encoder && !(chosen_encoder->flags & ALWAYS_REPROBE) && !platf::needs_encoder_reenumeration()) {
       return 0;
     }
+
+    // Probes encode synchronously on a launch thread: keep them at the stock 100 ms frame wait, and
+    // give pending teardowns a moment to release their memory before probe sessions allocate.
+    nvenc::probe_scope_t probe_scope;
+    wait_for_encoder_teardowns(std::chrono::milliseconds(3000), [] {
+      return false;
+    });
 
     // Restart encoder selection
     auto previous_encoder = chosen_encoder;
