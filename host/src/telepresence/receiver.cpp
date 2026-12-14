@@ -129,7 +129,7 @@ namespace telepresence {
     if (!active || owner != session_id) {
       return;
     }
-    tp_receiver_status st {};
+    tp_receiver_stats st {};
     if (tp_receiver_status(active, &st) == 0 && st.last_error[0]) {
       BOOST_LOG(info) << "Camera forwarding: last receiver error: "sv << st.last_error;
     }

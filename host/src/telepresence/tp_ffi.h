@@ -31,12 +31,12 @@ typedef struct tp_receiver_config {
   const char *name;
 } tp_receiver_config;
 
-typedef struct tp_receiver_status {
+typedef struct tp_receiver_stats {
   uint8_t connected;
   float fps;
   uint64_t bitrate_bps;
   char last_error[TP_ERROR_LEN];
-} tp_receiver_status;
+} tp_receiver_stats;
 
 /** Returns NULL on failure with a NUL-terminated reason in err (if non-NULL). */
 tp_receiver *tp_receiver_start(const tp_receiver_config *cfg, char *err, size_t err_len);
@@ -45,7 +45,7 @@ tp_receiver *tp_receiver_start(const tp_receiver_config *cfg, char *err, size_t 
 void tp_receiver_stop(tp_receiver *r);
 
 /** Returns 0 on success, -1 on a NULL argument. */
-int tp_receiver_status(const tp_receiver *r, tp_receiver_status *out);
+int tp_receiver_status(const tp_receiver *r, tp_receiver_stats *out);
 
 #ifdef __cplusplus
 }
