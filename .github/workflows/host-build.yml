@@ -123,6 +123,13 @@ jobs:
           cache: npm
           cache-dependency-path: host/package-lock.json
 
+      # CMake 4.5 rejects a source_group() call in Boost.Locale 1.89; pin the
+      # version the host is developed against until Boost is bumped.
+      - name: Set up CMake
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: '4.4.2'
+
       - name: Set up MSYS2 UCRT64
         uses: msys2/setup-msys2@v2
         with:
@@ -134,7 +141,6 @@ jobs:
           path-type: inherit
           install: >-
             mingw-w64-ucrt-x86_64-toolchain
-            mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-pkgconf
             mingw-w64-ucrt-x86_64-openssl
@@ -180,6 +186,7 @@ jobs:
       - name: CMake configure
         working-directory: host
         run: |
+          cmake --version
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DSUNSHINE_ENABLE_TRAY=ON \
