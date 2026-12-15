@@ -557,7 +557,7 @@ namespace config {
     CERTIFICATE_FILE,
 
     platf::get_host_name(),  // sunshine_name,
-    "sunshine_state.json"s,  // file_state
+    "vessel_state.json"s,  // file_state
     {},  // external_ip
   };
 
@@ -590,7 +590,7 @@ namespace config {
     {},  // Username
     {},  // Password
     {},  // Password Salt
-    platf::appdata().string() + "/sunshine.conf",  // config file
+    platf::appdata().string() + "/vessel.conf",  // config file
     {},  // cmd args
     48989,  // Base port number — Vessel default is offset by +1000 from
             // Apollo / Sunshine (47989) so the dev binary can coexist with
@@ -599,7 +599,7 @@ namespace config {
             // to drop in as a Sunshine replacement on stock-port clients.
             // Phase 1.6 (installer) revisits the production default.
     "ipv4",  // Address family
-    platf::appdata().string() + "/sunshine.log",  // log file
+    platf::appdata().string() + "/vessel.log",  // log file
     false,  // notify_pre_releases
     false,  // legacy_ordering
     true,  // system_tray
@@ -748,6 +748,33 @@ namespace config {
         return;
       }
     }
+  }
+
+  bool adopt_legacy_file(const fs::path &target, std::string_view current_name, std::string_view legacy_name) {
+    // Only the default file name is migrated; a path chosen explicitly by the
+    // user is left exactly as configured.
+    if (target.filename() != fs::path {current_name}) {
+      return false;
+    }
+
+    std::error_code ec;
+    if (fs::exists(target, ec)) {
+      return false;
+    }
+
+    const auto legacy = target.parent_path() / legacy_name;
+    if (!fs::exists(legacy, ec)) {
+      return false;
+    }
+
+    fs::copy_file(legacy, target, ec);
+    if (ec) {
+      BOOST_LOG(warning) << "config: unable to copy legacy "sv << legacy.string() << " to "sv << target.string() << ": "sv << ec.message();
+      return false;
+    }
+
+    BOOST_LOG(info) << "config: " << target.filename().string() << " not found, adopted legacy "sv << legacy.string();
+    return true;
   }
 
   void path_f(std::unordered_map<std::string, std::string> &vars, const std::string &name, fs::path &input) {
@@ -1439,6 +1466,10 @@ namespace config {
       // Create appdata folder if it does not exist
       file_handler::make_directory(platf::appdata().string());
 
+      // Installs that predate the rename keep their settings under the
+      // upstream file name; carry it over once so they survive the upgrade.
+      adopt_legacy_file(sunshine.config_file, "vessel.conf", "sunshine.conf");
+
       // Create empty config file if it does not exist
       if (!fs::exists(sunshine.config_file)) {
         auto cfg_file = std::ofstream {sunshine.config_file};
@@ -1458,6 +1489,10 @@ namespace config {
       // referenced in the config, so we may receive exceptions if
       // the path is incorrect or inaccessible.
       apply_config(std::move(vars));
+
+      // Paired clients and credentials live in the state file; losing it
+      // would force every client to re-pair after the rename.
+      adopt_legacy_file(nvhttp.file_state, "vessel_state.json", "sunshine_state.json");
       config_loaded = true;
     } catch (const std::filesystem::filesystem_error &err) {
       BOOST_LOG(fatal) << "Failed to apply config: "sv << err.what();
@@ -1471,7 +1506,7 @@ namespace config {
     // so that service instance will do the work instead.
 
     if (!config_loaded && !shortcut_launch) {
-      BOOST_LOG(fatal) << "To relaunch Apollo successfully, use the shortcut in the Start Menu. Do not run sunshine.exe manually."sv;
+      BOOST_LOG(fatal) << "To relaunch Vessel successfully, restart VesselService. Do not run vessel.exe manually."sv;
       std::this_thread::sleep_for(10s);
 #else
     if (!config_loaded) {
