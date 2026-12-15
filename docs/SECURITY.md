@@ -119,6 +119,24 @@ This is documented as an **accepted residual risk**, not a mitigation gap.
 
 **Host-side sinks.** Video goes to `Global\Vessel.Camera.Video.v1`, created by the Vessel Camera inside FrameServer with the tp-sink security descriptor (`D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)(A;;GRGW;;;LS)(A;;GR;;;AU)`): other interactive users can read frames but cannot write them. The camera has its own CLSID and section name, so it shares no state with an installed TelePresence camera. The forwarded microphone is rendered into an ordinary output endpoint (default VB-Audio "CABLE Input"), so **any process on the host that opens the matching "CABLE Output" capture endpoint hears the client's microphone**, as with any virtual cable, and any process that also plays into "CABLE Input" mixes into what host applications hear as the microphone. VB-Cable has no per-user access control. This is a deliberate trade for not shipping a kernel driver; a dedicated signed capture driver would narrow it to the endpoint's own ACLs. The `camera_mic_device` value selects an endpoint by name substring; an administrator who sets it to a real speaker plays the remote microphone aloud.
 
+### 3.9 Local admin token
+
+**Change:** the admin panel (`admin/`) authenticates to the config API (`host/src/confighttp.cpp`, port base+1) with a bearer token instead of the web UI username and password. At every start the host generates 32 random bytes, writes them hex-encoded to `%ProgramData%\Vessel\admin.token` (`host/src/admin_token.cpp`), and accepts `Authorization: Bearer <token>` in place of a session cookie.
+
+**Threat:** a party other than the person at the console administers the host: changes its config, unpairs or pairs clients, reads logs.
+
+**Mitigation:**
+- The file is created with a protected DACL already in place: SYSTEM and Administrators full control, the interactive console user read, nothing inherited. There is no moment in which the inherited ProgramData ACL lets other local users read it. When nobody is logged in only SYSTEM and Administrators can read it; a watcher re-applies the DACL within 5 s when the console user changes (login, fast user switch).
+- The token is accepted only from loopback peers (127.0.0.0/8, `::1`, IPv4-mapped loopback). A remote request carrying a valid token is treated as unauthenticated. Remote use and the browser UI keep the existing password login.
+- The comparison is constant-time over equal-length strings.
+- A new token on every host start; a leaked token dies with the host process.
+- If the file cannot be written, token auth is off entirely. Loopback alone never authenticates.
+
+**Residual risk:**
+- Any process running as the console user can read the token and fully administer the host, including pairing a new client. This is accepted for a single-owner desktop: such a process can already drive that user's desktop and read the same session the host streams. Other local, non-administrator users cannot read the file.
+- Local administrators can read it, as they could read the credentials file and the host's private keys already.
+- A malicious local process could bind the config port first while the host is down; the panel refuses it unless it presents the host's pinned certificate, so the token is never sent to it.
+
 ## 4. Cryptographic primitives in use
 
 | Primitive | Library | Where | Status |

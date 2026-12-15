@@ -25,6 +25,7 @@
 #include <Simple-Web-Server/server_https.hpp>
 
 // local includes
+#include "admin_token.h"
 #include "config.h"
 #include "confighttp.h"
 #include "crypto.h"
@@ -179,6 +180,12 @@ namespace confighttp {
   bool authenticate(resp_https_t response, req_https_t request, bool needsRedirect = false) {
     if (!checkIPOrigin(response, request))
       return false;
+    // The admin panel on this machine authenticates with the token from
+    // admin_token::file_path(); authorize() refuses it from any non-loopback peer.
+    if (auto auth = request->header.find("authorization"); auth != request->header.end() &&
+        admin_token::authorize(auth->second, request->remote_endpoint().address(), admin_token::current())) {
+      return true;
+    }
     // If credentials not set, redirect to welcome.
     if (config::sunshine.username.empty()) {
       send_redirect(response, request, "/welcome");
@@ -498,10 +505,10 @@ namespace confighttp {
    * @todo combine function with getFaviconImage and possibly getNodeModules
    * @todo use mime_types map
    */
-  void getApolloLogoImage(resp_https_t response, req_https_t request) {
+  void getVesselLogoImage(resp_https_t response, req_https_t request) {
     print_req(request);
 
-    std::ifstream in(WEB_DIR "images/logo-apollo-45.png", std::ios::binary);
+    std::ifstream in(WEB_DIR "images/logo-vessel-45.png", std::ios::binary);
     SimpleWeb::CaseInsensitiveMultimap headers;
     headers.emplace("Content-Type", "image/png");
     headers.emplace("X-Frame-Options", "DENY");
@@ -1266,6 +1273,7 @@ namespace confighttp {
    */
   void start() {
     auto shutdown_event = mail::man->event<bool>(mail::shutdown);
+    admin_token::init();
     auto port_https = net::map_port(PORT_HTTPS);
     auto address_family = net::af_from_enum_string(config::sunshine.address_family);
     https_server_t server { config::nvhttp.cert, config::nvhttp.pkey };
@@ -1311,7 +1319,7 @@ namespace confighttp {
     server.resource["^/api/clients/disconnect$"]["POST"] = disconnect;
     server.resource["^/api/covers/upload$"]["POST"] = uploadCover;
     server.resource["^/images/vessel.ico$"]["GET"] = getFaviconImage;
-    server.resource["^/images/logo-apollo-45.png$"]["GET"] = getApolloLogoImage;
+    server.resource["^/images/logo-vessel-45.png$"]["GET"] = getVesselLogoImage;
     server.resource["^/assets\\/.+$"]["GET"] = getNodeModules;
     server.config.reuse_address = true;
     server.config.address = net::af_to_any_address_string(address_family);

@@ -106,10 +106,10 @@ Window {
                 Rectangle {
                     width: 8; height: 8; radius: 4
                     anchors.verticalCenter: parent.verticalCenter
-                    color: host.state === "ready" ? Theme.success : host.state === "login" ? Theme.warning : Theme.danger
+                    color: host.state === "ready" ? Theme.success : (host.state === "notoken" || host.state === "denied") ? Theme.warning : Theme.danger
                 }
                 Text {
-                    text: host.state === "ready" ? "CONNECTED" : host.state === "login" ? "SIGN-IN REQUIRED" : host.state === "error" ? "HOST ERROR" : "NOT REACHABLE"
+                    text: host.state === "ready" ? "CONNECTED" : host.state === "notoken" ? "NO ADMIN TOKEN" : host.state === "denied" ? "TOKEN REJECTED" : host.state === "error" ? "HOST ERROR" : "NOT REACHABLE"
                     color: Theme.fg2; font.family: Theme.heading; font.pixelSize: 11; font.letterSpacing: 1.5
                 }
             }
@@ -160,18 +160,34 @@ Window {
             Btn { text: "Retry now"; primary: true; onClicked: host.refresh() }
         }
 
-        // Login
+        // Local admin token missing or refused. There is no password form: the
+        // panel only ever authenticates with the token the host writes.
         Column {
-            visible: host.state === "login"
+            visible: host.state === "notoken" || host.state === "denied"
             anchors.centerIn: parent
-            width: 320
-            spacing: 12
+            width: Math.min(520, parent.width - 80)
+            spacing: 14
             Text { text: "AUTHENTICATION"; color: Theme.red; font.family: Theme.heading; font.pixelSize: 11; font.letterSpacing: Theme.eyebrowTracking }
-            Text { text: "Sign in"; color: Theme.white; font.family: Theme.heading; font.pixelSize: 28; font.weight: Font.Bold }
-            Text { text: host.message; color: Theme.fg3; font.family: Theme.body; font.pixelSize: 13; width: parent.width; wrapMode: Text.WordWrap }
-            Field { id: user; width: parent.width; placeholder: "Username" }
-            Field { id: pass; width: parent.width; placeholder: "Password"; echoMode: TextInput.Password; onAccepted: host.login(user.text, pass.text) }
-            Btn { text: "Sign in"; primary: true; onClicked: host.login(user.text, pass.text) }
+            Text {
+                text: host.state === "notoken" ? "No admin token." : "Admin token rejected."
+                color: Theme.white; font.family: Theme.heading; font.pixelSize: 28; font.weight: Font.Bold
+            }
+            Text {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: host.state === "notoken"
+                      ? "The Vessel host writes a token for this panel each time it starts, readable only by the user signed in at the console. Check that the host is running, and that this panel runs as that user. Retrying every 5 seconds."
+                      : "The host did not accept the token. It may have restarted between reads, or this panel is pointed at a different host. Retrying every 5 seconds."
+                color: Theme.fg2; font.family: Theme.body; font.pixelSize: 14
+            }
+            Text {
+                width: parent.width
+                wrapMode: Text.WrapAnywhere
+                visible: host.message.length > 0
+                text: host.message
+                color: Theme.fg4; font.family: Theme.mono; font.pixelSize: 12
+            }
+            Btn { text: "Retry now"; primary: true; onClicked: host.refresh() }
         }
 
         // Transient notice from write operations

@@ -174,6 +174,24 @@ switch ($Mode) {
             if ($LASTEXITCODE -ne 0) { throw "sc.exe config VesselService failed ($LASTEXITCODE)" }
             Write-Log "VesselService binary path set to $bin"
         }
+        # All-users Start Menu entry for the admin panel. The install runs as SYSTEM, so a per-user
+        # Start Menu would land in SYSTEM's profile where nobody sees it.
+        $adminExe = Join-Path $VesselDir 'admin\vessel-admin.exe'
+        if (Test-Path $adminExe) {
+            $programs = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
+            $lnkPath = Join-Path $programs 'Vessel.lnk'
+            $shell = New-Object -ComObject WScript.Shell
+            $lnk = $shell.CreateShortcut($lnkPath)
+            $lnk.TargetPath = $adminExe
+            $lnk.WorkingDirectory = Split-Path -Parent $adminExe
+            $lnk.IconLocation = "$adminExe,0"
+            $lnk.Description = 'Vessel admin panel'
+            $lnk.Save()
+            [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
+            Write-Log "Start Menu shortcut written: $lnkPath"
+        } else {
+            Write-Log 'admin\vessel-admin.exe not in the staged tree; no Start Menu shortcut'
+        }
         Write-Log 'RESULT: INSTALLED'
     }
     'swap' {

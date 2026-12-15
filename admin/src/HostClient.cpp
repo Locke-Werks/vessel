@@ -31,12 +31,16 @@ void HostClient::setState(const QString &s, const QString &msg) {
 }
 
 bool HostClient::accept(const HostReply &r) {
+  if (r.noToken) {
+    setState(QStringLiteral("notoken"), r.error);
+    return false;
+  }
   if (!r.reachable) {
     setState(QStringLiteral("unreachable"), r.error);
     return false;
   }
   if (r.status == 401 || r.status == 307) {
-    setState(QStringLiteral("login"), QStringLiteral("Sign in with the host's web credentials"));
+    setState(QStringLiteral("denied"), QStringLiteral("The host rejected the local admin token (HTTP %1)").arg(r.status));
     return false;
   }
   if (r.status < 200 || r.status >= 300) {
@@ -65,19 +69,6 @@ void HostClient::refresh() {
       m_currentApp = tree.value("current_app").toString();
       emit appsChanged();
     });
-  });
-}
-
-void HostClient::login(const QString &user, const QString &password) {
-  const QVariantMap body {{"username", user}, {"password", password}};
-  m_transport->request("POST", "/api/login", toJson(body), [this](const HostReply &r) {
-    if (!r.reachable) return void(accept(r));
-    if (r.status != 200) {
-      setState(QStringLiteral("login"), QStringLiteral("Credentials rejected"));
-      return;
-    }
-    setState(QStringLiteral("ready"));
-    refresh();
   });
 }
 

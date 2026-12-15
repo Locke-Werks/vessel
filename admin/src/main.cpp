@@ -23,8 +23,12 @@ int main(int argc, char *argv[]) {
     QDir::fromNativeSeparators(qEnvironmentVariable("ProgramFiles", "C:/Program Files")) + "/Vessel/config/credentials/cacert.pem";
   const QUrl base(qEnvironmentVariable("VESSEL_ADMIN_URL", s.value("host/url", "https://localhost:47990").toString()));
   const QString cert = qEnvironmentVariable("VESSEL_ADMIN_CERT", s.value("host/cert", defaultCert).toString());
+  // Written by the host at every start, readable by the console user only.
+  const QString defaultToken =
+    QDir::fromNativeSeparators(qEnvironmentVariable("ProgramData", "C:/ProgramData")) + "/Vessel/admin.token";
+  const QString token = qEnvironmentVariable("VESSEL_ADMIN_TOKEN_FILE", defaultToken);
 
-  auto *client = new HostClient(new HttpsTransport(base, cert), &app);
+  auto *client = new HostClient(new HttpsTransport(base, cert, token), &app);
 
   QQmlApplicationEngine engine;
   engine.rootContext()->setContextProperty("host", client);
