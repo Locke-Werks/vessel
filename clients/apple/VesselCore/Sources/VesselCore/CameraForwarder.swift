@@ -51,6 +51,10 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
     private let audioOutput = AVCaptureAudioDataOutput()
     private var videoInput: AVCaptureDeviceInput?
     private var audioInput: AVCaptureDeviceInput?
+    /// Chosen devices by uniqueID, nil for the system default. Read and
+    /// written on `queue`.
+    private var cameraID: String?
+    private var microphoneID: String?
 
     private let lock = NSLock()
     private var sender: OpaquePointer?
@@ -63,6 +67,8 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
     private var lastState: State = .idle
 
     static let fps: Int32 = 30
+    static let width: Int32 = 1280
+    static let height: Int32 = 720
     static let videoBitrate = 2_500_000
     static let audioBitrate: Int32 = 64_000
 
@@ -71,6 +77,11 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
         videoOutput.alwaysDiscardsLateVideoFrames = true
         videoOutput.videoSettings = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            // The capture format is picked as close to this as the camera
+            // allows; the output scales whatever remains, so the encoder always
+            // sees one size.
+            kCVPixelBufferWidthKey as String: Int(Self.width),
+            kCVPixelBufferHeightKey as String: Int(Self.height),
         ]
         #if os(macOS)
         // Ask Core Audio for exactly what the Opus encoder takes, so there is
@@ -96,7 +107,8 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
 
     /// Connects to the host and starts whichever devices are enabled.
     public func start(host: String, offer: HostCameraOffer, identity: ClientIdentity, hostCertificateDER: Data,
-                      name: String, camera: Bool, microphone: Bool) {
+                      name: String, camera: Bool, microphone: Bool, cameraID: String? = nil,
+                      microphoneID: String? = nil) {
         stop()
         let fp = Array(SHA256.hash(data: hostCertificateDER))
         let pem = identity.certPEM + (identity.certPEM.hasSuffix("\n") ? "" : "\n") + identity.keyPEM
@@ -114,6 +126,8 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
         publish(.connecting)
         startMonitor()
         queue.async { [weak self] in
+            self?.cameraID = cameraID
+            self?.microphoneID = microphoneID
             self?.configure(camera: camera, microphone: microphone)
         }
     }
@@ -144,6 +158,53 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
     public func setDevices(camera: Bool, microphone: Bool) {
         queue.async { [weak self] in
             self?.configure(camera: camera, microphone: microphone)
+        }
+    }
+
+    /// Switches the microphone mid-session. Only the audio input is swapped:
+    /// the session, and with it the clock every timestamp is taken from, keeps
+    /// running, so audio resumes on the same timeline video is on.
+    public func selectMicrophone(_ id: String?) {
+        queue.async { [weak self] in
+            guard let self, id != self.microphoneID else { return }
+            self.microphoneID = id
+            guard let old = self.audioInput else { return }
+            self.session.beginConfiguration()
+            self.session.removeInput(old)
+            self.audioInput = nil
+            if let input = Self.input(for: .audio, id: id), self.session.canAddInput(input) {
+                self.session.addInput(input)
+                self.audioInput = input
+            } else if self.session.canAddInput(old) {
+                self.session.addInput(old)
+                self.audioInput = old
+            }
+            self.session.commitConfiguration()
+            // Drop the partial frame from the old device so the packetizer
+            // re-anchors on the new device's first buffer.
+            self.audioQueue.async { [weak self] in self?.packetizer.reset() }
+        }
+    }
+
+    /// Switches the camera mid-session.
+    public func selectCamera(_ id: String?) {
+        queue.async { [weak self] in
+            guard let self, id != self.cameraID else { return }
+            self.cameraID = id
+            guard let old = self.videoInput else { return }
+            self.session.beginConfiguration()
+            self.session.removeInput(old)
+            self.videoInput = nil
+            if let input = Self.input(for: .video, id: id), self.session.canAddInput(input) {
+                self.session.addInput(input)
+                self.videoInput = input
+            } else if self.session.canAddInput(old) {
+                self.session.addInput(old)
+                self.videoInput = old
+            }
+            self.session.commitConfiguration()
+            if let dev = self.videoInput?.device { Self.lockFormat(dev) }
+            self.lock.lock(); self.forceKeyframe = true; self.lock.unlock()
         }
     }
 
@@ -182,12 +243,12 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
 
     private func configure(camera: Bool, microphone: Bool) {
         session.beginConfiguration()
+        var newCamera: AVCaptureDevice?
         if camera, videoInput == nil, Self.authorized(.video),
-           let dev = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: dev),
-           session.canAddInput(input) {
+           let input = Self.input(for: .video, id: cameraID), session.canAddInput(input) {
             session.addInput(input)
             videoInput = input
-            if session.canSetSessionPreset(.hd1280x720) { session.sessionPreset = .hd1280x720 }
+            newCamera = input.device
             if !session.outputs.contains(videoOutput), session.canAddOutput(videoOutput) { session.addOutput(videoOutput) }
             lock.lock(); forceKeyframe = true; lock.unlock()
         } else if !camera, let input = videoInput {
@@ -195,8 +256,7 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
             videoInput = nil
         }
         if microphone, audioInput == nil, Self.authorized(.audio),
-           let dev = AVCaptureDevice.default(for: .audio), let input = try? AVCaptureDeviceInput(device: dev),
-           session.canAddInput(input) {
+           let input = Self.input(for: .audio, id: microphoneID), session.canAddInput(input) {
             session.addInput(input)
             audioInput = input
             if !session.outputs.contains(audioOutput), session.canAddOutput(audioOutput) { session.addOutput(audioOutput) }
@@ -209,6 +269,67 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
         let anything = videoInput != nil || audioInput != nil
         if anything, !session.isRunning { session.startRunning() }
         if !anything, session.isRunning { session.stopRunning() }
+        // Last: attaching the input and starting the session both reapply the
+        // session preset, which would replace a format chosen earlier.
+        if let newCamera { Self.lockFormat(newCamera) }
+    }
+
+    /// The chosen device, or the system default when `id` is nil or the
+    /// device has gone. Opening a specific microphone never changes the
+    /// system default input.
+    private static func input(for type: AVMediaType, id: String?) -> AVCaptureDeviceInput? {
+        let dev = id.flatMap { AVCaptureDevice(uniqueID: $0) } ?? AVCaptureDevice.default(for: type)
+        return dev.flatMap { try? AVCaptureDeviceInput(device: $0) }
+    }
+
+    /// Puts the camera in the smallest format of at least 1280x720 that runs
+    /// at 30 fps and pins both frame durations to 1/30 s. Without the pin the
+    /// session preset picks the format (1080p on most Mac cameras) and auto
+    /// exposure is free to stretch frames to 1/15 s in dim light. With it the
+    /// camera holds 30 fps and exposure gives up brightness instead.
+    private static func lockFormat(_ dev: AVCaptureDevice) {
+        let formats = dev.formats
+        let infos = formats.map { f -> CaptureFormatInfo in
+            let d = CMVideoFormatDescriptionGetDimensions(f.formatDescription)
+            let maxRate = f.videoSupportedFrameRateRanges.map(\.maxFrameRate).max() ?? 0
+            return CaptureFormatInfo(width: d.width, height: d.height, maxFrameRate: maxRate)
+        }
+        guard let i = CaptureFormatChoice.pick(infos, width: width, height: height, fps: Double(fps)),
+              (try? dev.lockForConfiguration()) != nil else { return }
+        defer { dev.unlockForConfiguration() }
+        let format = formats[i]
+        dev.activeFormat = format
+        let frame = CMTime(value: 1, timescale: fps)
+        let supported = format.videoSupportedFrameRateRanges.contains {
+            $0.minFrameDuration <= frame && frame <= $0.maxFrameDuration
+        }
+        if supported {
+            dev.activeVideoMinFrameDuration = frame
+            dev.activeVideoMaxFrameDuration = frame
+        }
+    }
+
+    /// Cameras the picker offers: built-in, Continuity and external.
+    public static func cameras() -> [CaptureDeviceInfo] {
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .continuityCamera, .external],
+                                         mediaType: .video, position: .unspecified)
+            .devices.map { CaptureDeviceInfo(id: $0.uniqueID, name: $0.localizedName, isBuiltIn: isBuiltIn($0)) }
+    }
+
+    /// Microphones the picker offers: built-in and external, Bluetooth
+    /// headsets included.
+    public static func microphones() -> [CaptureDeviceInfo] {
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone, .external], mediaType: .audio, position: .unspecified)
+            .devices.map { CaptureDeviceInfo(id: $0.uniqueID, name: $0.localizedName, isBuiltIn: isBuiltIn($0)) }
+    }
+
+    private static func isBuiltIn(_ dev: AVCaptureDevice) -> Bool {
+        #if os(macOS)
+        // 'bltn', kAudioDeviceTransportTypeBuiltIn; cameras report it too.
+        return dev.transportType == 0x626C_746E
+        #else
+        return dev.deviceType == .builtInWideAngleCamera || dev.deviceType == .microphone
+        #endif
     }
 
     /// True once the user has granted access. Asking happens up front in

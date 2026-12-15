@@ -17,6 +17,7 @@ struct VesselMacApp: App {
                 .onAppear { model.start() }
         }
         .windowStyle(.hiddenTitleBar)
+        .commands { SessionCommands(controller: model.streaming) }
     }
 }
 
@@ -159,84 +160,3 @@ struct PairingSheet: View {
     }
 }
 
-struct StreamScreen: View {
-    @ObservedObject var controller: StreamController
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            StreamView(controller: controller).ignoresSafeArea()
-            if !controller.stage.isEmpty {
-                Text(controller.stage.uppercased())
-                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(SP.gray200)
-                    .padding(10)
-                    .background(SP.surface.opacity(0.9))
-                    .padding(16)
-            }
-            if controller.poorConnection {
-                Rectangle().fill(SP.warning).frame(height: 2)
-            }
-            if let state = controller.cameraState {
-                CameraControls(controller: controller, state: state)
-                    .frame(maxWidth: .infinity, alignment: .topTrailing)
-                    .padding(16)
-            }
-        }
-        .onAppear {
-            NSApp.keyWindow?.toggleFullScreen(nil)
-        }
-        .onDisappear {
-            if NSApp.keyWindow?.styleMask.contains(.fullScreen) == true { NSApp.keyWindow?.toggleFullScreen(nil) }
-        }
-    }
-}
-
-/// Camera and microphone switches, shown only when the host offered camera
-/// forwarding. Clickable while the pointer is released (Ctrl+Option).
-struct CameraControls: View {
-    @ObservedObject var controller: StreamController
-    let state: CameraForwarder.State
-
-    var body: some View {
-        HStack(spacing: 8) {
-            toggle("CAM", on: $controller.cameraOn)
-            toggle("MIC", on: $controller.micOn)
-            Rectangle().fill(indicator).frame(width: 6, height: 6)
-                .help(statusText)
-        }
-        .padding(6)
-        .background(SP.surface.opacity(0.9))
-        .overlay(Rectangle().stroke(SP.border))
-    }
-
-    private func toggle(_ label: String, on: Binding<Bool>) -> some View {
-        Button { on.wrappedValue.toggle() } label: {
-            Text(label)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .tracking(1)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .foregroundStyle(on.wrappedValue ? SP.black : SP.gray400)
-                .background(on.wrappedValue ? SP.red : SP.elevated)
-                .clipShape(RoundedRectangle(cornerRadius: SP.radius))
-        }
-        .buttonStyle(.plain)
-        .help(on.wrappedValue ? "Stop sending \(label == "CAM" ? "camera" : "microphone")" : "Send \(label == "CAM" ? "camera" : "microphone")")
-    }
-
-    private var indicator: Color {
-        switch state {
-        case .live: SP.success
-        case .connecting, .idle: SP.gray600
-        case .failed: SP.warning
-        }
-    }
-
-    private var statusText: String {
-        switch state {
-        case .live: "Camera link up"
-        case .connecting, .idle: "Camera link connecting"
-        case let .failed(why): "Camera link failed: \(why)"
-        }
-    }
-}
