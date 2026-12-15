@@ -39,6 +39,8 @@
 #include "utility.h"
 
 #ifdef _WIN32
+  #include <aclapi.h>
+  #include <sddl.h>
   #include <shellapi.h>
   #include "platform/windows/utils.h"
 #endif
@@ -1498,6 +1500,30 @@ namespace config {
 
       // Create appdata folder if it does not exist
       file_handler::make_directory(platf::appdata().string());
+
+#ifdef _WIN32
+      // %ProgramData% lets any local user create files in a new subdirectory.
+      // apps.json and the pairing state here drive what the SYSTEM service
+      // runs and trusts, so the directory is locked to SYSTEM and
+      // Administrators with read-only access for users. The installer sets the
+      // same DACL; this covers hosts set up without it. A protected child such
+      // as credentials keeps its own DACL.
+      {
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        if (ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)", SDDL_REVISION_1, &sd, nullptr)) {
+          BOOL present = FALSE, defaulted = FALSE;
+          PACL dacl = nullptr;
+          if (GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted) && present) {
+            auto dir = platf::appdata().wstring();
+            auto status = SetNamedSecurityInfoW(dir.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, dacl, nullptr);
+            if (status != ERROR_SUCCESS) {
+              BOOST_LOG(warning) << "config: unable to restrict access to "sv << platf::appdata().string() << ": error "sv << status;
+            }
+          }
+          LocalFree(sd);
+        }
+      }
+#endif
 
       // Installs that predate the rename keep their settings under the
       // upstream file name; carry it over once so they survive the upgrade.
