@@ -88,6 +88,7 @@ jobs:
             mingw-w64-ucrt-x86_64-cppwinrt
             mingw-w64-ucrt-x86_64-libvpl
             mingw-w64-ucrt-x86_64-icu
+            mingw-w64-ucrt-x86_64-nlohmann-json
             mingw-w64-ucrt-x86_64-qt6-base
             mingw-w64-ucrt-x86_64-qt6-declarative
             mingw-w64-ucrt-x86_64-qt6-tools
