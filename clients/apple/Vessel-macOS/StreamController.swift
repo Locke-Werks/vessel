@@ -27,11 +27,14 @@ final class SampleBufferVideoSink: VideoSink, @unchecked Sendable {
     }
 
     func submit(frame: VideoFrame) -> Bool {
-        if frame.isIDR, !frame.parameterSets.isEmpty {
-            format = SampleBufferBuilder.formatDescription(codec: codec, parameterSets: frame.parameterSets)
+        if frame.isIDR, !frame.parameterSets.isEmpty || isAV1 {
+            if let f = SampleBufferBuilder.formatDescription(codec: codec, parameterSets: frame.parameterSets,
+                                                             picture: frame.picture) {
+                format = f
+            }
         }
         guard let format,
-              let sample = SampleBufferBuilder.sampleBuffer(picture: frame.picture, format: format) else {
+              let sample = SampleBufferBuilder.sampleBuffer(picture: frame.picture, format: format, codec: codec) else {
             return false
         }
         let renderer = layer.sampleBufferRenderer
@@ -43,8 +46,31 @@ final class SampleBufferVideoSink: VideoSink, @unchecked Sendable {
         return true
     }
 
+    private var isAV1: Bool { if case .av1 = codec { true } else { false } }
+
     func stop() {
         layer.sampleBufferRenderer.flush(removingDisplayedImage: true, completionHandler: nil)
+    }
+}
+
+/// What "Auto" means on this Mac: the stream the client asked for before
+/// per-host settings existed.
+enum DisplayProfile {
+    @MainActor
+    static func automaticConfig() -> StreamConfig {
+        var cfg = StreamConfig()
+        if let screen = NSScreen.main {
+            // Full-screen windows stop below the camera housing, so request the
+            // area under it; asking for the whole panel letterboxes the picture.
+            var usable = screen.frame
+            usable.size.height -= screen.safeAreaInsets.top
+            let px = screen.convertRectToBacking(usable).size
+            cfg.width = Int(px.width) & ~1
+            cfg.height = Int(px.height) & ~1
+            cfg.fps = min(120, max(60, screen.maximumFramesPerSecond))
+            cfg.allowHDR = screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1.0
+        }
+        return cfg
     }
 }
 
@@ -74,19 +100,9 @@ final class StreamController: ObservableObject {
     private let client: HostClient
     var onEnd: (() -> Void)?
 
-    init(client: HostClient, app: HostApp, info: ServerInfo) {
-        var cfg = StreamConfig()
-        if let screen = NSScreen.main {
-            // Full-screen windows stop below the camera housing, so request the
-            // area under it; asking for the whole panel letterboxes the picture.
-            var usable = screen.frame
-            usable.size.height -= screen.safeAreaInsets.top
-            let px = screen.convertRectToBacking(usable).size
-            cfg.width = Int(px.width) & ~1
-            cfg.height = Int(px.height) & ~1
-            cfg.fps = min(120, max(60, screen.maximumFramesPerSecond))
-            cfg.allowHDR = screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1.0
-        }
+    init(client: HostClient, app: HostApp, info: ServerInfo, settings: StreamSettings) {
+        let cfg = settings.resolve(over: DisplayProfile.automaticConfig(), av1Decodable: AV1.hardwareDecodeSupported,
+                                   hostEncoderOptions: info.vesselEncoderOptions)
         session = StreamSession(client: client, config: cfg)
         self.app = app
         self.info = info

@@ -41,6 +41,9 @@ struct RootView: View {
         .sheet(isPresented: Binding(get: { model.pairingPIN != nil }, set: { _ in })) {
             PairingSheet(pin: model.pairingPIN ?? "")
         }
+        .sheet(item: $model.settingsRequest) { req in
+            StreamSettingsSheet(request: req)
+        }
     }
 }
 
@@ -97,6 +100,14 @@ struct HostRow: View {
             }
             Spacer()
             if host.info != nil {
+                Button { model.editSettings(host) } label: {
+                    Image(systemName: "slider.horizontal.3")
+                        .font(.system(size: 12))
+                        .foregroundStyle(SP.gray400)
+                        .frame(width: 26, height: 26)
+                }
+                .buttonStyle(.plain)
+                .help("Stream settings for this host")
                 if paired {
                     Button("OPEN") { model.open(host) }.buttonStyle(SPButtonStyle())
                 } else {

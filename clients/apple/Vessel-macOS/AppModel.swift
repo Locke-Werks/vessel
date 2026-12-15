@@ -6,6 +6,13 @@ import Foundation
 import SwiftUI
 import VesselCore
 
+struct SettingsRequest: Identifiable {
+    var host: HostState
+    /// Set when the sheet stands between the user and a connection.
+    var app: HostApp?
+    var id: String { host.id + "/" + String(app?.id ?? -1) }
+}
+
 struct HostState: Identifiable {
     var endpoint: HostEndpoint
     var info: ServerInfo?
@@ -21,6 +28,9 @@ final class AppModel: ObservableObject {
     @Published var pairingPIN: String?
     @Published var status: String = ""
     @Published var streaming: StreamController?
+    /// The settings sheet, opened from a host row or before a connection.
+    @Published var settingsRequest: SettingsRequest?
+    let settingsStore = StreamSettingsStore()
 
     let discovery = HostDiscovery()
     private var identity: ClientIdentity?
@@ -112,11 +122,32 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Per-host settings key: the host's unique id, which survives address
+    /// changes, or the address for a host that has not answered yet.
+    func settingsKey(_ h: HostState) -> String {
+        if let id = h.info?.uniqueId, !id.isEmpty { return id }
+        return h.endpoint.address
+    }
+
+    func editSettings(_ h: HostState) {
+        settingsRequest = SettingsRequest(host: h, app: nil)
+    }
+
     func launch(_ app: HostApp) {
-        guard let h = selected, let info = h.info else { return }
+        guard let h = selected, h.info != nil else { return }
+        if settingsStore.askBeforeConnect(settingsKey(h)) {
+            settingsRequest = SettingsRequest(host: h, app: app)
+        } else {
+            connect(app, on: h)
+        }
+    }
+
+    func connect(_ app: HostApp, on h: HostState) {
+        guard let info = h.info else { return }
+        let settings = settingsStore.settings(for: settingsKey(h))
         do {
             let c = try client(for: h.endpoint, info: info)
-            let controller = StreamController(client: c, app: app, info: info)
+            let controller = StreamController(client: c, app: app, info: info, settings: settings)
             controller.onEnd = { [weak self] in self?.streaming = nil }
             streaming = controller
             controller.start()

@@ -42,7 +42,10 @@ public enum AnnexB {
 }
 
 public enum SampleBufferBuilder {
-    public static func formatDescription(codec: VideoCodec, parameterSets: [Data]) -> CMVideoFormatDescription? {
+    /// For AV1 the sequence header travels inside the keyframe, so `picture`
+    /// is read instead of `parameterSets`.
+    public static func formatDescription(codec: VideoCodec, parameterSets: [Data], picture: Data = Data()) -> CMVideoFormatDescription? {
+        if case .av1 = codec { return AV1.formatDescription(frame: picture) }
         let nals = parameterSets.flatMap { AnnexB.nalUnits($0) }
         guard !nals.isEmpty else { return nil }
         var desc: CMFormatDescription?
@@ -58,7 +61,7 @@ public enum SampleBufferBuilder {
                     allocator: kCFAllocatorDefault, parameterSetCount: nals.count,
                     parameterSetPointers: ptrs, parameterSetSizes: sizes,
                     nalUnitHeaderLength: 4, extensions: nil, formatDescriptionOut: &desc)
-            case .unsupported:
+            case .av1, .unsupported:
                 return -1
             }
         }
@@ -67,8 +70,9 @@ public enum SampleBufferBuilder {
 
     /// Wraps one access unit. Marked display-immediately because the stream
     /// is live: presentation timing belongs to the host, not the layer.
-    public static func sampleBuffer(picture: Data, format: CMVideoFormatDescription) -> CMSampleBuffer? {
-        let avcc = AnnexB.toLengthPrefixed(picture)
+    public static func sampleBuffer(picture: Data, format: CMVideoFormatDescription, codec: VideoCodec = .h264) -> CMSampleBuffer? {
+        let avcc: Data
+        if case .av1 = codec { avcc = picture } else { avcc = AnnexB.toLengthPrefixed(picture) }
         var block: CMBlockBuffer?
         guard CMBlockBufferCreateWithMemoryBlock(
             allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: avcc.count,
