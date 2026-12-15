@@ -700,8 +700,36 @@ namespace nvhttp {
     response->close_connection_after_response = true;
   }
 
+  constexpr std::string_view AUTOPAIR_PIN = "0000"sv;
+
+  bool address_in_subnets(const boost::asio::ip::address &addr, const std::vector<std::string> &subnets) {
+    for (const auto &cidr : subnets) {
+      boost::system::error_code ec;
+      if (addr.is_v4()) {
+        auto net4 = boost::asio::ip::make_network_v4(cidr, ec);
+        if (ec) {
+          continue;
+        }
+        auto mask = net4.netmask().to_uint();
+        if ((addr.to_v4().to_uint() & mask) == (net4.network().to_uint() & mask)) {
+          return true;
+        }
+      } else {
+        auto net6 = boost::asio::ip::make_network_v6(cidr, ec);
+        if (ec) {
+          continue;
+        }
+        auto host6 = boost::asio::ip::make_network_v6(addr.to_v6(), net6.prefix_length());
+        if (host6.network() == net6.network()) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
   template <class T>
-  void pair(std::shared_ptr<typename SimpleWeb::ServerBase<T>::Response> response, std::shared_ptr<typename SimpleWeb::ServerBase<T>::Request> request) {
+  void pair(std::shared_ptr<typename SimpleWeb::ServerBase<T>::Response> response,std::shared_ptr<typename SimpleWeb::ServerBase<T>::Request> request) {
     print_req<T>(request);
 
     pt::ptree tree;
@@ -779,6 +807,23 @@ namespace nvhttp {
 
           // Always return positive, attackers will fail in the next steps.
           getservercert(ptr->second, tree, crypto::rand(16));
+          return;
+        }
+
+        // Trusted-subnet autopair: the PIN is a published constant, so the pairing
+        // handshake protects nothing beyond the source-address check. Only offered
+        // to addresses inside an explicitly configured range.
+        if (args.find("autopair") != std::end(args)) {
+          auto addr = net::normalize_address(request->remote_endpoint().address());
+          if (address_in_subnets(addr, config::sunshine.pair_auto_approve_subnets)) {
+            BOOST_LOG(info) << "Autopair: approving "sv << ptr->second.client.name << " from "sv << addr.to_string();
+            getservercert(ptr->second, tree, std::string {AUTOPAIR_PIN});
+          } else {
+            BOOST_LOG(info) << "Autopair: refused for "sv << addr.to_string();
+            map_id_sess.erase(ptr);
+            tree.put("root.<xmlattr>.status_code", 403);
+            tree.put("root.<xmlattr>.status_message", "Autopair not allowed from this address");
+          }
           return;
         }
 

@@ -302,6 +302,8 @@ namespace config {
     std::vector<prep_cmd_t> prep_cmds;
     std::vector<prep_cmd_t> state_cmds;
     std::vector<server_cmd_t> server_cmds;
+    // CIDR ranges whose clients pair without a PIN prompt (see nvhttp autopair).
+    std::vector<std::string> pair_auto_approve_subnets;
   };
 
   extern video_t video;
