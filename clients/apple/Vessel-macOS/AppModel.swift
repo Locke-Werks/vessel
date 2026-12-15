@@ -78,12 +78,20 @@ final class AppModel: ObservableObject {
 
     func pair(_ h: HostState) {
         guard let info = h.info else { return }
-        let pin = String(format: "%04d", Int32.random(in: 0...9999))
-        pairingPIN = pin
-        status = "Enter \(pin) on the host"
+        let name = Host.current().localizedName ?? "Vessel-Mac"
         Task {
+            // A host that trusts this subnet answers the autopair request directly;
+            // anything else refuses it and the PIN flow below takes over.
+            status = "Pairing with \(h.endpoint.name)"
+            if (try? await client(for: h.endpoint, info: nil).pair(pin: "0000", deviceName: name, serverInfo: info, autopair: true)) != nil {
+                status = "Paired with \(h.endpoint.name)"
+                return
+            }
+            let pin = String(format: "%04d", Int32.random(in: 0...9999))
+            pairingPIN = pin
+            status = "Enter \(pin) on the host"
             do {
-                _ = try await client(for: h.endpoint, info: nil).pair(pin: pin, deviceName: Host.current().localizedName ?? "Vessel-Mac", serverInfo: info)
+                _ = try await client(for: h.endpoint, info: nil).pair(pin: pin, deviceName: name, serverInfo: info)
                 status = "Paired with \(h.endpoint.name)"
             } catch {
                 status = "\(error)"

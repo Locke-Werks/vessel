@@ -128,7 +128,7 @@ public final class HostClient: NSObject, URLSessionDelegate, @unchecked Sendable
     /// responses. The PIN must already be on screen: the `/pair` request that
     /// waits for the user to type it on the host has no timeout.
     /// Returns the host certificate PEM, already pinned in the Keychain.
-    public func pair(pin: String, deviceName: String, serverInfo: ServerInfo) async throws -> String {
+    public func pair(pin: String, deviceName: String, serverInfo: ServerInfo, autopair: Bool = false) async throws -> String {
         var config = PAIRING_CONFIG()
         let pinC = strdup(pin), certC = strdup(identity.certPEM), keyC = strdup(identity.keyPEM)
         let uidC = strdup(identity.uniqueId), nameC = strdup(deviceName)
@@ -163,7 +163,8 @@ public final class HostClient: NSObject, URLSessionDelegate, @unchecked Sendable
             defer { LiFreeHttpRequestData(next) }
 
             let path = String(cString: req.path)
-            let query = req.query.map { String(cString: $0) }
+            var query = req.query.map { String(cString: $0) }
+            if autopair, let q = query, q.contains("phrase=getservercert") { query = q + "&autopair=1" }
             if let pem = req.unverifiedCertPem.map({ String(cString: $0) }) {
                 serverCert = pem
                 // Trust it for this exchange only; it is promoted to a real pin
