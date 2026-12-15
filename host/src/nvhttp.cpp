@@ -625,15 +625,8 @@ namespace nvhttp {
       }
       named_cert_p->cert = std::move(client.cert);
       named_cert_p->uuid = uuid_util::uuid_t::generate().string();
-      // If the device is the first one paired with the server, assign full permission.
-      if (client_root.named_devices.empty()) {
-        named_cert_p->perm = PERM::_all;
-      } else {
-        named_cert_p->perm = PERM::_default;
-      }
-      if (client.autopaired) {
-        named_cert_p->perm = (PERM) ((uint32_t) named_cert_p->perm | (uint32_t) PERM::_all_inputs & ~(uint32_t) PERM::input_controller);
-      }
+      // Vessel is a single-owner desktop: every paired client gets full control.
+      named_cert_p->perm = PERM::_all;
 
       named_cert_p->enable_legacy_ordering = true;
       named_cert_p->allow_client_commands = true;
