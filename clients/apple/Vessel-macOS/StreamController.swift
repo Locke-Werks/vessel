@@ -133,8 +133,12 @@ final class StreamController: ObservableObject {
     // MARK: Session shortcuts
 
     /// Cmd maps to Ctrl on the host by default; see KeyMap.windowsVK.
-    @Published var swapCommandControl = UserDefaults.standard.object(forKey: "swapCommandControl") as? Bool ?? true {
-        didSet { UserDefaults.standard.set(swapCommandControl, forKey: "swapCommandControl") }
+    /// Off by default: Command is the Windows key and Ctrl is Ctrl. Earlier
+    /// builds saved the old default (on) under "swapCommandControl" without
+    /// the user choosing it, so that key is ignored and only an explicit
+    /// choice under the new key counts.
+    @Published var swapCommandControl = UserDefaults.standard.object(forKey: "swapCommandControl.v2") as? Bool ?? false {
+        didSet { UserDefaults.standard.set(swapCommandControl, forKey: "swapCommandControl.v2") }
     }
     @Published var showSettings = false {
         didSet { if showSettings { releasePointer?() } }

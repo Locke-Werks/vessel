@@ -66,4 +66,13 @@ final class KeyMapTests: XCTestCase {
         let m = KeyMap.modifiers(shift: false, control: false, option: false, command: true, swapCommandControl: true)
         XCTAssertEqual(m, .ctrl)
     }
+
+    func testPositionalMappingWithoutSwap() {
+        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x37, swapCommandControl: false), 0x5B) // Cmd -> Win
+        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x3B, swapCommandControl: false), 0xA2) // Ctrl -> Ctrl
+        XCTAssertEqual(KeyMap.modifiers(shift: false, control: false, option: false, command: true,
+                                        swapCommandControl: false), .meta)
+        XCTAssertEqual(KeyMap.modifiers(shift: false, control: true, option: false, command: false,
+                                        swapCommandControl: false), .ctrl)
+    }
 }

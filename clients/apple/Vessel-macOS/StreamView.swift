@@ -36,7 +36,7 @@ struct StreamView: NSViewRepresentable {
 /// client action (SessionShortcut) instead of reaching the host.
 final class StreamNSView: NSView {
     weak var controller: StreamController?
-    private var swapCommandControl: Bool { controller?.swapCommandControl ?? true }
+    private var swapCommandControl: Bool { controller?.swapCommandControl ?? false }
     private var locked = false
     private var heldModifiers: Set<UInt16> = []
 
