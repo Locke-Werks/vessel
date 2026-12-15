@@ -102,7 +102,7 @@ jobs:
             flags=()
             case "$tag" in *-*) flags+=(--prerelease) ;; esac
             # Another release workflow may create it at the same moment.
-            gh release create "$tag" --title "$tag" --verify-tag "${flags[@]}" --notes "" \
+            gh release create "$tag" --title "$tag" --verify-tag ${flags[@]+"${flags[@]}"} --notes "" \
               || gh release view "$tag" >/dev/null
           fi
           gh release upload "$tag" clients/apple/build/release/Vessel-*.dmg \
