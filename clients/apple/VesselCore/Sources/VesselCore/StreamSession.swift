@@ -133,6 +133,9 @@ public final class StreamSession: @unchecked Sendable {
         var formats = VIDEO_FORMAT_H264
         if hevc { formats |= VIDEO_FORMAT_H265 }
         if hdr { formats |= VIDEO_FORMAT_H265_MAIN10 }
+        // Full-chroma HEVC: 4:2:0 visibly tints thin text and colour edges on a desktop.
+        if hevc { formats |= VIDEO_FORMAT_H265_REXT8_444 }
+        if hevc && hdr { formats |= VIDEO_FORMAT_H265_REXT10_444 }
         stream.supportedVideoFormats = formats
         stream.clientRefreshRateX100 = Int32(config.fps * 100)
         stream.colorSpace = hdr ? Int32(COLORSPACE_REC_2020) : Int32(COLORSPACE_REC_709)
