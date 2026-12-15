@@ -105,6 +105,8 @@ namespace nvhttp {
       std::string uniqueID = {};
       std::string cert = {};
       std::string name = {};
+      // Paired through a trusted-subnet autopair: granted input on top of the default view/list.
+      bool autopaired = false;
     } client;
 
     std::unique_ptr<crypto::aes_t> cipher_key = {};

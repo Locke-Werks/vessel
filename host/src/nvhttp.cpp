@@ -631,6 +631,9 @@ namespace nvhttp {
       } else {
         named_cert_p->perm = PERM::_default;
       }
+      if (client.autopaired) {
+        named_cert_p->perm = (PERM) ((uint32_t) named_cert_p->perm | (uint32_t) PERM::_all_inputs & ~(uint32_t) PERM::input_controller);
+      }
 
       named_cert_p->enable_legacy_ordering = true;
       named_cert_p->allow_client_commands = true;
@@ -817,6 +820,7 @@ namespace nvhttp {
           auto addr = net::normalize_address(request->remote_endpoint().address());
           if (address_in_subnets(addr, config::sunshine.pair_auto_approve_subnets)) {
             BOOST_LOG(info) << "Autopair: approving "sv << ptr->second.client.name << " from "sv << addr.to_string();
+            ptr->second.client.autopaired = true;
             getservercert(ptr->second, tree, std::string {AUTOPAIR_PIN});
           } else {
             BOOST_LOG(info) << "Autopair: refused for "sv << addr.to_string();
