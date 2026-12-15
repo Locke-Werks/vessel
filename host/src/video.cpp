@@ -4,6 +4,7 @@
  */
 // standard includes
 #include <algorithm>
+#include <sstream>
 #include <atomic>
 #include <bitset>
 #include <chrono>
@@ -1513,6 +1514,307 @@ namespace video {
     return -1;
   }
 
+  namespace {
+    enum class override_key_e {
+      rc,
+      preset,
+      gop,
+      two_pass,
+      aq,
+      vbv,
+      slices,
+      min_qp,
+    };
+
+    const char *override_key_name(override_key_e key) {
+      switch (key) {
+        case override_key_e::rc:
+          return "vs_rc";
+        case override_key_e::preset:
+          return "vs_preset";
+        case override_key_e::gop:
+          return "vs_gop";
+        case override_key_e::two_pass:
+          return "vs_twopass";
+        case override_key_e::aq:
+          return "vs_aq";
+        case override_key_e::vbv:
+          return "vs_vbv";
+        case override_key_e::slices:
+          return "vs_slices";
+        case override_key_e::min_qp:
+          return "vs_minqp";
+      }
+      return "?";
+    }
+
+    bool override_present(const encoder_overrides_t &o, override_key_e key) {
+      switch (key) {
+        case override_key_e::rc:
+          return o.rc.has_value();
+        case override_key_e::preset:
+          return o.preset.has_value();
+        case override_key_e::gop:
+          return o.gop.has_value();
+        case override_key_e::two_pass:
+          return o.two_pass.has_value();
+        case override_key_e::aq:
+          return o.aq.has_value();
+        case override_key_e::vbv:
+          return o.vbv_percent.has_value();
+        case override_key_e::slices:
+          return o.slices.has_value();
+        case override_key_e::min_qp:
+          return o.min_qp.has_value();
+      }
+      return false;
+    }
+
+    /**
+     * Which overrides each encoder honors. This is the single source of truth for
+     * both apply_avcodec_overrides() and the session-start log, so a key that is
+     * logged as applied is one the encoder setup actually acts on.
+     */
+    bool override_supported(const encoder_t &encoder, const config_t &config, override_key_e key) {
+      const bool av1 = config.videoFormat == 2;
+      const auto &name = encoder.name;
+
+      if (name == "nvenc"sv) {
+        // Native NVENC on Windows, FFmpeg's nvenc elsewhere; both expose every knob.
+        return !(key == override_key_e::min_qp && av1);
+      }
+      if (name == "quicksync"sv) {
+        switch (key) {
+          case override_key_e::two_pass:
+          case override_key_e::aq:
+            return false;
+          case override_key_e::min_qp:
+            return !av1;
+          case override_key_e::slices:
+            return !(encoder.flags & SINGLE_SLICE_ONLY);
+          default:
+            return true;
+        }
+      }
+      if (name == "amdvce"sv) {
+        switch (key) {
+          case override_key_e::two_pass:
+          case override_key_e::vbv:  // AMF sizes its own VBV (NO_RC_BUF_LIMIT)
+            return false;
+          case override_key_e::aq:
+          case override_key_e::min_qp:
+            return !av1;
+          default:
+            return true;
+        }
+      }
+      if (name == "software"sv) {
+        switch (key) {
+          // libx264 runs bitrate-capped ABR either way; there is no distinct CBR/VBR switch.
+          case override_key_e::rc:
+          case override_key_e::two_pass:
+            return false;
+          // gop_size and aq-mode only reach libx264; x265/SVT-AV1 take them in their own param strings.
+          case override_key_e::gop:
+          case override_key_e::aq:
+          case override_key_e::min_qp:
+            return config.videoFormat == 0;
+          // x264 and x265 share preset names; SVT-AV1 numbers its presets differently.
+          case override_key_e::preset:
+            return !av1;
+          default:
+            return true;
+        }
+      }
+      if (name == "vaapi"sv) {
+        return key == override_key_e::rc || key == override_key_e::gop || key == override_key_e::vbv || key == override_key_e::slices;
+      }
+      if (name == "videotoolbox"sv) {
+        return key == override_key_e::gop || key == override_key_e::slices;
+      }
+      return false;
+    }
+
+    constexpr override_key_e all_override_keys[] {
+      override_key_e::rc,
+      override_key_e::preset,
+      override_key_e::gop,
+      override_key_e::two_pass,
+      override_key_e::aq,
+      override_key_e::vbv,
+      override_key_e::slices,
+      override_key_e::min_qp,
+    };
+
+    // FFmpeg's QSV presets run 1 (veryslow) .. 7 (veryfast), the reverse of vs_preset.
+    int qsv_preset_from_override(int preset) {
+      return 8 - preset;
+    }
+
+    const char *amf_quality_from_override(int preset) {
+      return preset <= 2 ? "speed" : preset <= 5 ? "balanced" : "quality";
+    }
+
+    const char *x264_preset_from_override(int preset) {
+      static constexpr const char *presets[] {"ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow"};
+      return presets[std::clamp(preset, 1, 7) - 1];
+    }
+
+    void apply_avcodec_overrides(const encoder_t &encoder, const config_t &config, AVCodecContext *ctx, AVDictionary **options, int64_t bitrate) {
+      const auto &o = config.overrides;
+      if (o.empty()) {
+        return;
+      }
+      auto use = [&](override_key_e key) {
+        return override_present(o, key) && override_supported(encoder, config, key);
+      };
+      const auto &name = encoder.name;
+
+      if (use(override_key_e::rc)) {
+        if (*o.rc == override_rc_e::vbr) {
+          // A peak above the average is what FFmpeg's QSV/VAAPI wrappers read as VBR; the client bitrate stays the peak.
+          ctx->rc_max_rate = bitrate;
+          ctx->bit_rate = bitrate - 1;
+          ctx->rc_min_rate = 0;
+        } else if (!(encoder.flags & CBR_WITH_VBR)) {
+          ctx->rc_max_rate = bitrate;
+          ctx->bit_rate = bitrate;
+          ctx->rc_min_rate = bitrate;
+        }
+        if (name == "nvenc"sv) {
+          av_dict_set(options, "rc", *o.rc == override_rc_e::vbr ? "vbr" : "cbr", 0);
+        } else if (name == "amdvce"sv) {
+          av_dict_set(options, "rc", *o.rc == override_rc_e::vbr ? "vbr_latency" : "cbr", 0);
+        }
+      }
+
+      if (use(override_key_e::preset)) {
+        if (name == "nvenc"sv) {
+          av_dict_set(options, "preset", ("p" + std::to_string(*o.preset)).c_str(), 0);
+        } else if (name == "quicksync"sv) {
+          av_dict_set_int(options, "preset", qsv_preset_from_override(*o.preset), 0);
+        } else if (name == "amdvce"sv) {
+          av_dict_set(options, "quality", amf_quality_from_override(*o.preset), 0);
+        } else if (name == "software"sv) {
+          av_dict_set(options, "preset", x264_preset_from_override(*o.preset), 0);
+        }
+      }
+
+      if (use(override_key_e::gop) && *o.gop > 0) {
+        ctx->gop_size = *o.gop;
+        ctx->keyint_min = *o.gop;
+      }
+
+      if (use(override_key_e::two_pass)) {
+        // Only nvenc reaches here; FFmpeg's names for NV_ENC_MULTI_PASS_*.
+        const char *mp = *o.two_pass == override_two_pass_e::quarter ? "qres" :
+                         *o.two_pass == override_two_pass_e::full    ? "fullres" :
+                                                                       "disabled";
+        av_dict_set(options, "multipass", mp, 0);
+      }
+
+      if (use(override_key_e::aq)) {
+        if (name == "nvenc"sv) {
+          av_dict_set_int(options, "aq", *o.aq ? 1 : 0, 0);
+        } else if (name == "amdvce"sv) {
+          av_dict_set_int(options, "vbaq", *o.aq ? 1 : 0, 0);
+        } else if (name == "software"sv) {
+          av_dict_set_int(options, "aq-mode", *o.aq ? 1 : 0, 0);
+        }
+      }
+
+      if (use(override_key_e::vbv) && !(encoder.flags & NO_RC_BUF_LIMIT)) {
+        ctx->rc_buffer_size = static_cast<int>(bitrate / config.framerate * *o.vbv_percent / 100);
+      }
+
+      if (use(override_key_e::min_qp)) {
+        ctx->qmin = *o.min_qp;
+        if (name == "quicksync"sv || name == "amdvce"sv) {
+          av_dict_set_int(options, "min_qp_i", *o.min_qp, 0);
+          av_dict_set_int(options, "min_qp_p", *o.min_qp, 0);
+        }
+      }
+
+    }
+
+    void log_session_encoder_settings(const encoder_t &encoder, const config_t &client_config) {
+      config_t config = client_config;
+      if (config.overrides.slices) {
+        config.slicesPerFrame = *config.overrides.slices;
+      }
+      const auto &o = config.overrides;
+      const char *codec = config.videoFormat == 0 ? "H.264" : config.videoFormat == 1 ? "HEVC" : "AV1";
+
+      for (auto key : all_override_keys) {
+        if (override_present(o, key) && !override_supported(encoder, config, key)) {
+          BOOST_LOG(info) << "Encoder override "sv << override_key_name(key) << " is not supported by "sv << encoder.name << ' ' << codec << "; ignoring"sv;
+        }
+      }
+
+      auto src = [&](override_key_e key) {
+        return override_present(o, key) && override_supported(encoder, config, key) ? " (client)"sv : ""sv;
+      };
+
+      std::ostringstream line;
+      line << "Session encoder: "sv << encoder.name << ' ' << codec << ' ' << config.width << 'x' << config.height
+           << '@' << config.framerate << ' ' << config.bitrate << "kbps"sv;
+
+      if (encoder.name == "nvenc"sv) {
+        const auto nv = apply_nvenc_overrides(config::video.nv, o, config.videoFormat);
+        const auto rc = override_present(o, override_key_e::rc) ? *o.rc : override_rc_e::cbr;
+        line << " rc="sv << to_string(rc) << src(override_key_e::rc);
+        line << " preset=p"sv << nv.quality_preset << src(override_key_e::preset);
+        line << " twopass="sv
+             << (nv.two_pass == nvenc::nvenc_two_pass::quarter_resolution ? "quarter"sv :
+                 nv.two_pass == nvenc::nvenc_two_pass::full_resolution    ? "full"sv :
+                                                                            "off"sv)
+             << src(override_key_e::two_pass);
+        line << " aq="sv << (nv.adaptive_quantization ? 1 : 0) << src(override_key_e::aq);
+        line << " vbv="sv << (100 + nv.vbv_percentage_increase) << '%' << src(override_key_e::vbv);
+        if (nv.enable_min_qp && config.videoFormat != 2) {
+          line << " minqp="sv << (config.videoFormat == 0 ? nv.min_qp_h264 : nv.min_qp_hevc) << src(override_key_e::min_qp);
+        } else {
+          line << " minqp=off"sv;
+        }
+      } else {
+        // Host defaults for other encoders live in per-encoder option tables; only client values are shown.
+        for (auto key : {override_key_e::rc, override_key_e::preset, override_key_e::aq, override_key_e::vbv, override_key_e::min_qp}) {
+          if (override_present(o, key) && override_supported(encoder, config, key)) {
+            line << ' ' << override_key_name(key) << '=';
+            switch (key) {
+              case override_key_e::rc:
+                line << to_string(*o.rc);
+                break;
+              case override_key_e::preset:
+                line << *o.preset;
+                break;
+              case override_key_e::aq:
+                line << (*o.aq ? 1 : 0);
+                break;
+              case override_key_e::vbv:
+                line << *o.vbv_percent << '%';
+                break;
+              default:
+                line << *o.min_qp;
+                break;
+            }
+            line << " (client)"sv;
+          }
+        }
+      }
+
+      const bool gop_applied = override_present(o, override_key_e::gop) && override_supported(encoder, config, override_key_e::gop);
+      if (gop_applied && *o.gop > 0) {
+        line << " gop="sv << *o.gop << " (client)"sv;
+      } else {
+        line << " gop=infinite"sv << src(override_key_e::gop);
+      }
+      line << " slices="sv << config.slicesPerFrame << src(override_key_e::slices);
+
+      BOOST_LOG(info) << line.str();
+    }
+  }  // namespace
+
   std::unique_ptr<avcodec_encode_session_t> make_avcodec_encode_session(
     platf::display_t *disp,
     const encoder_t &encoder,
@@ -1784,6 +2086,8 @@ namespace video {
         }
       }
 
+      apply_avcodec_overrides(encoder, config, ctx.get(), &options, bitrate);
+
       // Allow the encoding device a final opportunity to set/unset or override any options
       encode_device->init_codec_options(ctx.get(), &options);
 
@@ -1893,7 +2197,13 @@ namespace video {
     return std::make_unique<nvenc_encode_session_t>(std::move(encode_device));
   }
 
-  std::unique_ptr<encode_session_t> make_encode_session(platf::display_t *disp, const encoder_t &encoder, const config_t &config, int width, int height, std::unique_ptr<platf::encode_device_t> encode_device) {
+  std::unique_ptr<encode_session_t> make_encode_session(platf::display_t *disp, const encoder_t &encoder, const config_t &client_config, int width, int height, std::unique_ptr<platf::encode_device_t> encode_device) {
+    // A session slice override replaces the client's RTSP slice count for every encoder path.
+    config_t config = client_config;
+    if (config.overrides.slices) {
+      config.slicesPerFrame = *config.overrides.slices;
+    }
+
     if (dynamic_cast<platf::avcodec_encode_device_t *>(encode_device.get())) {
       auto avcodec_encode_device = boost::dynamic_pointer_cast<platf::avcodec_encode_device_t>(std::move(encode_device));
       return make_avcodec_encode_session(disp, encoder, config, width, height, std::move(avcodec_encode_device));
@@ -2596,6 +2906,8 @@ namespace video {
     void *channel_data
   ) {
     auto idr_events = mail->event<bool>(mail::idr);
+
+    log_session_encoder_settings(*chosen_encoder, config);
 
     idr_events->raise(true);
     if (chosen_encoder->flags & PARALLEL_ENCODING) {

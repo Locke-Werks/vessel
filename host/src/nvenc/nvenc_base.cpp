@@ -119,7 +119,13 @@ namespace nvenc {
     // Use destroy_encoder() instead
   }
 
-  bool nvenc_base::create_encoder(const nvenc_config &config, const video::config_t &client_config, const nvenc_colorspace_t &colorspace, NV_ENC_BUFFER_FORMAT buffer_format) {
+  bool nvenc_base::create_encoder(const nvenc_config &host_config, const video::config_t &client_config, const nvenc_colorspace_t &colorspace, NV_ENC_BUFFER_FORMAT buffer_format) {
+    const nvenc_config config = video::apply_nvenc_overrides(host_config, client_config.overrides, client_config.videoFormat);
+    const auto &overrides = client_config.overrides;
+    const bool use_vbr = overrides.rc == video::override_rc_e::vbr;
+    // 0 keeps the default: an infinite GOP with IDR frames only when the client asks for one.
+    const uint32_t gop_length = overrides.gop.value_or(0) > 0 ? static_cast<uint32_t>(*overrides.gop) : NVENC_INFINITE_GOPLENGTH;
+
     // Pick the minimum NvEncode API version required to support the specified codec
     // to maximize driver compatibility. AV1 was introduced in SDK v12.0.
     minimum_api_version = (client_config.videoFormat <= 1) ? MAKE_NVENC_VER(11U, 0U) : MAKE_NVENC_VER(12U, 0U);
@@ -262,9 +268,9 @@ namespace nvenc {
 
     NV_ENC_CONFIG enc_config = preset_config.presetCfg;
     enc_config.profileGUID = NV_ENC_CODEC_PROFILE_AUTOSELECT_GUID;
-    enc_config.gopLength = NVENC_INFINITE_GOPLENGTH;
+    enc_config.gopLength = gop_length;
     enc_config.frameIntervalP = 1;
-    enc_config.rcParams.rateControlMode = NV_ENC_PARAMS_RC_CBR;
+    enc_config.rcParams.rateControlMode = use_vbr ? NV_ENC_PARAMS_RC_VBR : NV_ENC_PARAMS_RC_CBR;
     enc_config.rcParams.zeroReorderDelay = 1;
     enc_config.rcParams.enableLookahead = 0;
     enc_config.rcParams.lowDelayKeyFrameScale = 1;
@@ -274,17 +280,22 @@ namespace nvenc {
 
     enc_config.rcParams.enableAQ = config.adaptive_quantization;
     enc_config.rcParams.averageBitRate = client_config.bitrate * 1000;
+    if (use_vbr) {
+      // The client's bitrate stays a hard ceiling; VBR only lets easy frames come in under it.
+      enc_config.rcParams.maxBitRate = enc_config.rcParams.averageBitRate;
+    }
 
     if (get_encoder_cap(NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE)) {
       enc_config.rcParams.vbvBufferSize = client_config.bitrate * 1000 / client_config.framerate;
-      if (config.vbv_percentage_increase > 0) {
-        enc_config.rcParams.vbvBufferSize += enc_config.rcParams.vbvBufferSize * config.vbv_percentage_increase / 100;
+      // Negative when a session asks for a buffer smaller than one frame.
+      if (config.vbv_percentage_increase != 0) {
+        enc_config.rcParams.vbvBufferSize += static_cast<int64_t>(enc_config.rcParams.vbvBufferSize) * config.vbv_percentage_increase / 100;
       }
     }
 
     auto set_h264_hevc_common_format_config = [&](auto &format_config) {
       format_config.repeatSPSPPS = 1;
-      format_config.idrPeriod = NVENC_INFINITE_GOPLENGTH;
+      format_config.idrPeriod = gop_length;
       format_config.sliceMode = 3;
       format_config.sliceModeData = client_config.slicesPerFrame;
       if (buffer_is_yuv444()) {
@@ -380,7 +391,7 @@ namespace nvenc {
           // AV1
           auto &format_config = enc_config.encodeCodecConfig.av1Config;
           format_config.repeatSeqHdr = 1;
-          format_config.idrPeriod = NVENC_INFINITE_GOPLENGTH;
+          format_config.idrPeriod = gop_length;
           if (buffer_is_yuv444()) {
             format_config.chromaFormatIDC = 3;
           }
@@ -459,8 +470,14 @@ namespace nvenc {
       if (enc_config.rcParams.multiPass != NV_ENC_MULTI_PASS_DISABLED) {
         extra += " two-pass";
       }
-      if (config.vbv_percentage_increase > 0 && get_encoder_cap(NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE)) {
-        extra += std::format(" vbv+{}", config.vbv_percentage_increase);
+      if (config.vbv_percentage_increase != 0 && get_encoder_cap(NV_ENC_CAPS_SUPPORT_CUSTOM_VBV_BUF_SIZE)) {
+        extra += std::format(" vbv{:+}", config.vbv_percentage_increase);
+      }
+      if (use_vbr) {
+        extra += " vbr";
+      }
+      if (gop_length != NVENC_INFINITE_GOPLENGTH) {
+        extra += std::format(" gop={}", gop_length);
       }
       if (encoder_params.rfi) {
         extra += " rfi";
