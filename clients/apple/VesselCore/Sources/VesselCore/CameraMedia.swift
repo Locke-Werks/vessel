@@ -107,7 +107,7 @@ public struct AudioPacketizer {
 /// H.264 in the form the host's decoder takes: Annex B, with SPS and PPS in
 /// front of every IDR (docs/PROTOCOL.md section 3.4, TelePresence
 /// `docs/protocol.md`).
-public enum AnnexB {
+public enum H264AnnexB {
     static let startCode: [UInt8] = [0, 0, 0, 1]
 
     /// Rewrites length-prefixed NAL units (VideoToolbox output) as start-code

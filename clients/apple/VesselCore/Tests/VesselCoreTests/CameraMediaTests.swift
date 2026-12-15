@@ -94,28 +94,28 @@ final class AudioPacketizerTests: XCTestCase {
     }
 }
 
-final class AnnexBTests: XCTestCase {
+final class H264AnnexBTests: XCTestCase {
     func testRewritesLengthPrefixes() {
         let avcc = Data([0, 0, 0, 2, 0x41, 0xAA, 0, 0, 0, 1, 0x06])
-        XCTAssertEqual(AnnexB.fromLengthPrefixed(avcc), Data([0, 0, 0, 1, 0x41, 0xAA, 0, 0, 0, 1, 0x06]))
+        XCTAssertEqual(H264AnnexB.fromLengthPrefixed(avcc), Data([0, 0, 0, 1, 0x41, 0xAA, 0, 0, 0, 1, 0x06]))
     }
 
     func testRejectsTruncatedInput() {
-        XCTAssertNil(AnnexB.fromLengthPrefixed(Data([0, 0, 0, 9, 0x41])))
-        XCTAssertNil(AnnexB.fromLengthPrefixed(Data([0, 0, 1])))
+        XCTAssertNil(H264AnnexB.fromLengthPrefixed(Data([0, 0, 0, 9, 0x41])))
+        XCTAssertNil(H264AnnexB.fromLengthPrefixed(Data([0, 0, 1])))
     }
 
     func testKeyframesGetParameterSets() {
         let idr = Data([0, 0, 0, 1, 0x65])
         let sps = Data([0x67, 1]), pps = Data([0x68, 2])
-        XCTAssertEqual(AnnexB.accessUnit(lengthPrefixed: idr, keyframe: true, parameterSets: [sps, pps]),
+        XCTAssertEqual(H264AnnexB.accessUnit(lengthPrefixed: idr, keyframe: true, parameterSets: [sps, pps]),
                        Data([0, 0, 0, 1, 0x67, 1, 0, 0, 0, 1, 0x68, 2, 0, 0, 0, 1, 0x65]))
-        XCTAssertEqual(AnnexB.accessUnit(lengthPrefixed: idr, keyframe: false, parameterSets: [sps, pps]),
+        XCTAssertEqual(H264AnnexB.accessUnit(lengthPrefixed: idr, keyframe: false, parameterSets: [sps, pps]),
                        Data([0, 0, 0, 1, 0x65]))
     }
 
     func testTwoByteLengths() {
-        XCTAssertEqual(AnnexB.fromLengthPrefixed(Data([0, 1, 0x41]), lengthSize: 2), Data([0, 0, 0, 1, 0x41]))
+        XCTAssertEqual(H264AnnexB.fromLengthPrefixed(Data([0, 1, 0x41]), lengthSize: 2), Data([0, 0, 0, 1, 0x41]))
     }
 }
 

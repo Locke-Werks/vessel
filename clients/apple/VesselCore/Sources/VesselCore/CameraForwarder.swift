@@ -273,7 +273,7 @@ public final class CameraForwarder: NSObject, @unchecked Sendable {
         let body = Data(bytes: ptr, count: length)
         var nalLength: Int32 = 4
         let sets = keyframe ? Self.parameterSets(format, nalLength: &nalLength) : []
-        guard let au = AnnexB.accessUnit(lengthPrefixed: body, lengthSize: Int(nalLength), keyframe: keyframe,
+        guard let au = H264AnnexB.accessUnit(lengthPrefixed: body, lengthSize: Int(nalLength), keyframe: keyframe,
                                          parameterSets: sets) else { return }
         // The encoder carries the capture PTS through untouched, so this is
         // still the camera's capture time on the host clock.
