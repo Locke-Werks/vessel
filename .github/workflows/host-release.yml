@@ -1,0 +1,263 @@
+# Vessel host release: signed Windows installer on every v* tag.
+#
+# Build host + admin panel + Vessel Camera, stage the payload, sign every
+# payload binary, forge the installer with Forge, sign the installer last,
+# verify, and attach it to the GitHub Release for the tag.
+#
+# Signing order follows Forge's docs/using-forge-in-ci.md: payload members are
+# extracted verbatim, so they are signed before forging; the installer is
+# signed after, because the container append rewrites the image.
+#
+# Auth is the Azure Artifact Signing client secret: AZURE_TENANT_ID and
+# AZURE_CLIENT_ID as repository variables, AZURE_CLIENT_SECRET as a secret on
+# the `release` environment. No OIDC.
+
+name: Host release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Pinned. v0.4.0 is the first with pre_install hooks; options and when need
+  # v0.3.0. An older pin packages those keys silently and inverts them.
+  FORGE_VERSION: v0.4.1
+
+jobs:
+  installer:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 90
+    environment: release
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repo with submodules
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Version from tag
+        id: version
+        shell: pwsh
+        run: |
+          $ref = '${{ github.ref_name }}'
+          $version = if ($ref -match '^v(\d+\.\d+\.\d+.*)$') { $Matches[1] } else { '0.0.0-dev' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "Vessel $version"
+
+      - name: Set up Node.js (for WebUI build)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: host/package-lock.json
+
+      - name: Set up CMake
+        uses: jwlawson/actions-setup-cmake@v2
+        with:
+          cmake-version: '4.4.2'
+
+      - name: Set up MSYS2 UCRT64
+        id: msys2
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          path-type: inherit
+          install: >-
+            mingw-w64-ucrt-x86_64-toolchain
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-pkgconf
+            mingw-w64-ucrt-x86_64-openssl
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-miniupnpc
+            mingw-w64-ucrt-x86_64-MinHook
+            mingw-w64-ucrt-x86_64-opus
+            mingw-w64-ucrt-x86_64-zlib
+            mingw-w64-ucrt-x86_64-cppwinrt
+            mingw-w64-ucrt-x86_64-libvpl
+            mingw-w64-ucrt-x86_64-icu
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-declarative
+            mingw-w64-ucrt-x86_64-qt6-tools
+
+      - name: Cache CMake _deps (Boost FetchContent)
+        uses: actions/cache@v4
+        with:
+          path: host/build/_deps
+          key: ${{ runner.os }}-deps-${{ hashFiles('host/cmake/dependencies/Boost_Sunshine.cmake') }}
+          restore-keys: |
+            ${{ runner.os }}-deps-
+
+      - name: Recreate host/third-party junction
+        shell: pwsh
+        run: |
+          $target = (Resolve-Path "host/third_party/apollo_upstream/third-party").Path
+          if (-not (Test-Path host/third-party)) {
+            New-Item -ItemType Junction -Path host/third-party -Target $target | Out-Null
+          }
+
+      # The admin panel is deployed first: the host's install rules pick up
+      # admin/build/deploy as <prefix>/admin.
+      - name: Build and deploy admin panel
+        shell: pwsh
+        run: |
+          ./scripts/deploy-admin.ps1 -Prefix "${{ steps.msys2.outputs.msys2-location }}\ucrt64"
+
+      # Builds vessel.exe, the tools, and the Vessel Camera (nested MSVC build).
+      - name: Build host
+        shell: msys2 {0}
+        working-directory: host
+        run: |
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DSUNSHINE_ENABLE_TRAY=ON \
+            -DVESSEL_CAMERA_DRIVER=ON
+          cmake --build build
+
+      - name: Stage payload
+        id: stage
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ./packaging/windows/stage.ps1 -OutDir stage -Prefix "${{ steps.msys2.outputs.msys2-location }}\ucrt64"
+          $files = Get-Content stage.unsigned.txt | Where-Object { $_ }
+          "Binaries to sign: $($files.Count)"
+          $delim = "EOF_$([Guid]::NewGuid().ToString('N'))"
+          "files<<$delim" >> $env:GITHUB_OUTPUT
+          $files >> $env:GITHUB_OUTPUT
+          $delim >> $env:GITHUB_OUTPUT
+
+      # Already-signed third-party binaries and the catalog-signed SudoVDA
+      # driver are not in the list: re-signing the driver DLL breaks its catalog.
+      - name: Sign the payload
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net
+          trusted-signing-account-name: specterpoint
+          certificate-profile-name: specterpoint
+          files: ${{ steps.stage.outputs.files }}
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: false
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: true
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+
+      - name: Verify payload signatures
+        shell: pwsh
+        run: |
+          $bad = Get-ChildItem stage -Recurse -File -Include *.exe, *.dll |
+            Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
+          if ($bad) { throw "unsigned payload binaries: $($bad.FullName -join ', ')" }
+
+      - name: Fetch Forge
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download $env:FORGE_VERSION --repo Locke-Werks/Forge --pattern '*.exe' --dir forge
+          foreach ($name in 'lwforge.exe', 'lwstub.exe') {
+            $sig = Get-AuthenticodeSignature "forge/$name"
+            "$name : $($sig.Status)"
+            if ($sig.Status -ne 'Valid') { throw "forge/$name is $($sig.Status)" }
+          }
+
+      # lwforge has no version switch; the generated copy sits beside the
+      # original because product.icon resolves relative to the config file.
+      - name: Forge the installer
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $config = 'packaging/windows/installer.generated.toml'
+          $text = (Get-Content packaging/windows/installer.toml -Raw) -replace '(?m)^version\s*=\s*"[^"]*"', "version      = `"$version`""
+          [IO.File]::WriteAllText((Join-Path $PWD $config), $text, (New-Object Text.UTF8Encoding $false))
+          New-Item -ItemType Directory -Force dist | Out-Null
+          ./forge/lwforge.exe build --config $config --payload stage --stub forge/lwstub.exe `
+            --out "dist/Vessel-$version-Setup.exe"
+          if ($LASTEXITCODE -ne 0) { throw "lwforge build failed ($LASTEXITCODE)" }
+
+      - name: Sign the installer
+        uses: azure/trusted-signing-action@v0
+        with:
+          azure-tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          azure-client-id: ${{ vars.AZURE_CLIENT_ID }}
+          azure-client-secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          endpoint: https://eus.codesigning.azure.net
+          trusted-signing-account-name: specterpoint
+          certificate-profile-name: specterpoint
+          files-folder: ${{ github.workspace }}\dist
+          files-folder-filter: exe
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+          exclude-environment-credential: false
+          exclude-workload-identity-credential: true
+          exclude-managed-identity-credential: true
+          exclude-shared-token-cache-credential: true
+          exclude-visual-studio-credential: true
+          exclude-visual-studio-code-credential: true
+          exclude-azure-cli-credential: true
+          exclude-azure-powershell-credential: true
+          exclude-azure-developer-cli-credential: true
+          exclude-interactive-browser-credential: true
+
+      - name: Verify installer
+        shell: pwsh
+        run: |
+          $installer = "dist/Vessel-${{ steps.version.outputs.version }}-Setup.exe"
+          $sig = Get-AuthenticodeSignature $installer
+          "installer: $($sig.Status)  $($sig.SignerCertificate.Subject)"
+          if ($sig.Status -ne 'Valid') { throw "installer is $($sig.Status)" }
+          # Signing appended the certificate table after the container; this
+          # proves the container is still readable.
+          ./forge/lwforge.exe inspect $installer
+          if ($LASTEXITCODE -ne 0) { throw 'the signed installer cannot read its own container' }
+          (Get-FileHash -Algorithm SHA256 $installer).Hash.ToLower() + "  $(Split-Path -Leaf $installer)" |
+            Set-Content "$installer.sha256" -Encoding ASCII
+
+      # The Apple workflow publishes to the same tag, so whichever finishes
+      # second uploads into the release the first one created.
+      - name: Publish
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $installer = "dist/Vessel-${{ steps.version.outputs.version }}-Setup.exe"
+          gh release view $tag --repo '${{ github.repository }}' *> $null
+          if ($LASTEXITCODE -ne 0) {
+            $flags = @()
+            if ($tag -match '-') { $flags += '--prerelease' }
+            gh release create $tag --repo '${{ github.repository }}' --title "Vessel $tag" --notes '' @flags
+            if ($LASTEXITCODE -ne 0) {
+              # Lost a race with another workflow creating it.
+              gh release view $tag --repo '${{ github.repository }}' *> $null
+              if ($LASTEXITCODE -ne 0) { throw 'gh release create failed' }
+            }
+          }
+          gh release upload $tag $installer "$installer.sha256" --repo '${{ github.repository }}' --clobber
+          if ($LASTEXITCODE -ne 0) { throw 'gh release upload failed' }
