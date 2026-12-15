@@ -10,10 +10,10 @@
     #include <accctrl.h>
     #include <aclapi.h>
     #include "platform/windows/utils.h"
-    #define TRAY_ICON WEB_DIR "images/apollo.ico"
-    #define TRAY_ICON_PLAYING WEB_DIR "images/apollo-playing.ico"
-    #define TRAY_ICON_PAUSING WEB_DIR "images/apollo-pausing.ico"
-    #define TRAY_ICON_LOCKED WEB_DIR "images/apollo-locked.ico"
+    #define TRAY_ICON WEB_DIR "images/vessel.ico"
+    #define TRAY_ICON_PLAYING WEB_DIR "images/vessel-playing.ico"
+    #define TRAY_ICON_PAUSING WEB_DIR "images/vessel-pausing.ico"
+    #define TRAY_ICON_LOCKED WEB_DIR "images/vessel-locked.ico"
   #elif defined(__linux__) || defined(linux) || defined(__linux)
     #define TRAY_ICON SUNSHINE_TRAY_PREFIX "-tray"
     #define TRAY_ICON_PLAYING SUNSHINE_TRAY_PREFIX "-playing"
