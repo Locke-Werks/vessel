@@ -14,7 +14,7 @@ Modes:
   revert   Stop Vessel, start Apollo, Apollo back to automatic start.
   commit   Make the kept swap survive reboots: Vessel automatic, Apollo manual (left installed for rollback).
 
-Health means: Vessel's own sunshine.exe started after the swap, the config port listens, the encoder probe
+Health means: Vessel's own vessel.exe started after the swap, the config port listens, the encoder probe
 found NVENC, and with -RequireStream a client is really streaming (or the keep-flag file exists). Vessel
 reuses Apollo's pairing state, so an existing client such as VoidLink reconnects without re-pairing.
 
@@ -41,8 +41,8 @@ New-Item -ItemType Directory -Force $StateDir | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logFile = Join-Path $StateDir "swap-$stamp-$Mode.log"
 $keepFlag = Join-Path $StateDir 'keep'
-$vesselExe = Join-Path $VesselDir 'sunshine.exe'
-$vesselLog = Join-Path $VesselDir 'config\sunshine.log'
+$vesselExe = Join-Path $VesselDir 'vessel.exe'
+$vesselLog = Join-Path $VesselDir 'config\vessel.log'
 
 function Write-Log([string]$msg) {
     $line = '{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
@@ -50,9 +50,10 @@ function Write-Log([string]$msg) {
     Write-Host $line
 }
 
-# Both hosts are named sunshine.exe, so processes are told apart by path.
+# Apollo runs sunshine.exe and Vessel runs vessel.exe, but a Vessel install from before the rename also ran
+# sunshine.exe, so both names are matched and processes are told apart by path.
 function Get-HostProcess([string]$dir) {
-    Get-CimInstance Win32_Process -Filter "Name = 'sunshine.exe'" |
+    Get-CimInstance Win32_Process -Filter "Name = 'sunshine.exe' OR Name = 'vessel.exe'" |
         Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) }
 }
 
@@ -63,7 +64,7 @@ function Stop-HostService([string]$service, [string]$dir) {
     while ((Get-HostProcess $dir) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
     $left = Get-HostProcess $dir
     if ($left) {
-        Write-Log "sunshine.exe under $dir still running after 45 s; terminating it"
+        Write-Log "host process under $dir still running after 45 s; terminating it"
         $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
         Start-Sleep -Seconds 2
     }
@@ -72,12 +73,12 @@ function Stop-HostService([string]$service, [string]$dir) {
 function Test-VesselHealthy([datetime]$since) {
     if ($SimulateFailure) { return 'simulated failure' }
     $p = Get-HostProcess $VesselDir | Select-Object -First 1
-    if (-not $p) { return 'Vessel sunshine.exe not running' }
-    if ($p.CreationDate -lt $since) { return 'Vessel sunshine.exe not restarted yet' }
+    if (-not $p) { return 'vessel.exe not running' }
+    if ($p.CreationDate -lt $since) { return 'vessel.exe not restarted yet' }
     if (-not (Get-NetTCPConnection -LocalPort 47990 -State Listen -ErrorAction SilentlyContinue)) {
         return 'config port 47990 not listening'
     }
-    if (-not (Test-Path $vesselLog)) { return 'no Vessel sunshine.log yet' }
+    if (-not (Test-Path $vesselLog)) { return 'no vessel.log yet' }
     $text = Get-Content -Path $vesselLog -Raw -ErrorAction SilentlyContinue
     if ($text -notmatch 'Found (H\.264|HEVC|AV1) encoder: \w+_nvenc') { return 'encoder probe has not found NVENC yet' }
     return $null
@@ -125,34 +126,53 @@ Write-Log "mode=$Mode stage=$StageDir requireStream=$RequireStream simulateFailu
 
 switch ($Mode) {
     'install' {
-        if (-not $StageDir -or -not (Test-Path (Join-Path $StageDir 'sunshine.exe'))) { throw "-StageDir has no sunshine.exe: $StageDir" }
+        if (-not $StageDir -or -not (Test-Path (Join-Path $StageDir 'vessel.exe'))) { throw "-StageDir has no vessel.exe: $StageDir" }
         if (Get-HostProcess $VesselDir) { throw 'Vessel is running; revert before reinstalling' }
         New-Item -ItemType Directory -Force $VesselDir | Out-Null
         # /XD config: a reinstall replaces binaries and assets but never the live config.
         robocopy $StageDir $VesselDir /E /XD config /NFL /NDL /NJH /NJS /NP | Out-Null
         if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
         Write-Log "copied $StageDir to $VesselDir"
+        # Binaries from before the rename; nothing launches them once the service points at vessel-svc.exe.
+        foreach ($old in 'sunshine.exe', 'tools\sunshinesvc.exe') {
+            $oldPath = Join-Path $VesselDir $old
+            if (Test-Path $oldPath) { Remove-Item $oldPath -Force; Write-Log "removed stale $old" }
+        }
         $vconf = Join-Path $VesselDir 'config'
         if (-not (Test-Path $vconf)) {
             New-Item -ItemType Directory -Force $vconf | Out-Null
-            foreach ($item in 'sunshine.conf', 'apps.json', 'sunshine_state.json', 'credentials') {
+            # Apollo keeps the upstream file names; Vessel's copies take its own names.
+            $seed = [ordered]@{
+                'sunshine.conf'       = 'vessel.conf'
+                'apps.json'           = 'apps.json'
+                'sunshine_state.json' = 'vessel_state.json'
+                'credentials'         = 'credentials'
+            }
+            foreach ($item in $seed.Keys) {
                 $src = Join-Path $ApolloDir "config\$item"
-                if (Test-Path $src) { Copy-Item $src $vconf -Recurse -Force; Write-Log "seeded config\$item from Apollo" }
+                $dst = Join-Path $vconf $seed[$item]
+                if (Test-Path $src) { Copy-Item $src $dst -Recurse -Force; Write-Log "seeded config\$($seed[$item]) from Apollo's $item" }
             }
             # Vessel defaults to base port 48989 so a dev build can coexist with Apollo. Taking over from
             # Apollo means taking its ports too, or existing clients knock on the wrong door.
-            $vconfFile = Join-Path $vconf 'sunshine.conf'
+            $vconfFile = Join-Path $vconf 'vessel.conf'
             if (-not (Select-String -Path $vconfFile -Pattern '^\s*port\s*=' -Quiet -ErrorAction SilentlyContinue)) {
                 Add-Content -Path $vconfFile -Value 'port = 47989'
                 Write-Log 'pinned port = 47989 in the Vessel config'
             }
         } else {
+            # A config written before the rename is adopted by vessel.exe itself on first start.
             Write-Log 'Vessel config exists; left untouched'
         }
+        $bin = '"' + (Join-Path $VesselDir 'tools\vessel-svc.exe') + '"'
         if (-not (Get-Service VesselService -ErrorAction SilentlyContinue)) {
-            $bin = '"' + (Join-Path $VesselDir 'tools\sunshinesvc.exe') + '"'
             New-Service -Name VesselService -DisplayName 'Vessel Service' -BinaryPathName $bin -StartupType Manual | Out-Null
             Write-Log 'registered VesselService (manual start)'
+        } else {
+            # An existing registration may still point at the pre-rename sunshinesvc.exe.
+            & sc.exe config VesselService binPath= $bin | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "sc.exe config VesselService failed ($LASTEXITCODE)" }
+            Write-Log "VesselService binary path set to $bin"
         }
         Write-Log 'RESULT: INSTALLED'
     }
