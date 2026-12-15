@@ -2,11 +2,20 @@
  * @file entry_handler.cpp
  * @brief Definitions for entry handling functions.
  */
+#ifndef BOOST_PROCESS_VERSION
+  #define BOOST_PROCESS_VERSION 1
+#endif
+
 // standard includes
 #include <csignal>
 #include <format>
 #include <iostream>
 #include <thread>
+
+// lib includes
+#include <boost/filesystem.hpp>
+#include <boost/process/v1/child.hpp>
+#include <boost/process/v1/environment.hpp>
 
 // local includes
 #include "config.h"
@@ -27,6 +36,30 @@ extern "C" {
 using namespace std::literals;
 
 void launch_ui(const std::optional<std::string> &path) {
+#ifdef _WIN32
+  // The Qt admin panel replaces the browser UI. It ships beside the host in
+  // admin/; the browser is only the fallback for a tree installed without it.
+  // run_command starts it with the session user's token, so a host running
+  // under vessel-svc as SYSTEM still opens an unelevated window on the desktop.
+  {
+    wchar_t exe[MAX_PATH];
+    if (GetModuleFileNameW(nullptr, exe, MAX_PATH) != 0) {
+      auto admin_dir = boost::filesystem::path(exe).parent_path() / "admin";
+      auto admin_exe = admin_dir / "vessel-admin.exe";
+      if (boost::filesystem::exists(admin_exe)) {
+        std::error_code ec;
+        auto env = boost::this_process::environment();
+        auto child = platf::run_command(false, false, "\"" + admin_exe.string() + "\"", admin_dir, env, nullptr, ec, nullptr);
+        if (!ec) {
+          BOOST_LOG(info) << "Opened admin panel ["sv << admin_exe.string() << "]"sv;
+          child.detach();
+          return;
+        }
+        BOOST_LOG(warning) << "Couldn't open admin panel ["sv << admin_exe.string() << "]: "sv << ec.message();
+      }
+    }
+  }
+#endif
   std::string url = std::format("https://localhost:{}", static_cast<int>(net::map_port(confighttp::PORT_HTTPS)));
   if (path) {
     url += *path;

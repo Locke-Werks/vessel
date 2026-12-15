@@ -11,6 +11,16 @@ install(TARGETS audio-info RUNTIME DESTINATION "tools" COMPONENT audio)
 # Mandatory tools
 install(TARGETS sunshinesvc RUNTIME DESTINATION "tools" COMPONENT application)
 
+# Qt admin panel, which the tray opens in place of the browser UI. Built and
+# assembled with its runtime by scripts/deploy-admin.ps1; OPTIONAL so a host
+# build without Qt still installs, and the tray then falls back to the browser.
+set(VESSEL_ADMIN_DEPLOY_DIR "${CMAKE_SOURCE_DIR}/../admin/build/deploy"
+        CACHE PATH "Deployed vessel-admin tree (scripts/deploy-admin.ps1 output)")
+install(DIRECTORY "${VESSEL_ADMIN_DEPLOY_DIR}/"
+        DESTINATION "admin"
+        COMPONENT application
+        OPTIONAL)
+
 # Drivers
 install(DIRECTORY "${SUNSHINE_SOURCE_ASSETS_DIR}/windows/drivers/sudovda"
         DESTINATION "drivers"
