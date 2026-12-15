@@ -27,7 +27,7 @@ launches it as the console user. Build it before `cmake --install` of the host.
 | Setting | Env var | QSettings key | Default |
 | --- | --- | --- | --- |
 | API base URL | `VESSEL_ADMIN_URL` | `host/url` | `https://localhost:47990` |
-| Pinned certificate | `VESSEL_ADMIN_CERT` | `host/cert` | `%ProgramFiles%/Vessel/config/credentials/cacert.pem` |
+| Pinned certificate | `VESSEL_ADMIN_CERT` | `host/cert` | `%ProgramData%/Vessel/config/credentials/cacert.pem` |
 | Admin token file | `VESSEL_ADMIN_TOKEN_FILE` | | `%ProgramData%/Vessel/admin.token` |
 
 The host certificate is self-signed. It is accepted only when the peer

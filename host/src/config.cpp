@@ -777,6 +777,32 @@ namespace config {
     return true;
   }
 
+  bool migrate_legacy_dir(const fs::path &target, const fs::path &legacy) {
+    std::error_code ec;
+    if (legacy.empty() || fs::exists(target / "vessel.conf", ec)) {
+      return false;
+    }
+    if (fs::equivalent(target, legacy, ec)) {
+      return false;
+    }
+    if (!fs::exists(legacy / "vessel.conf", ec) && !fs::exists(legacy / "sunshine.conf", ec)) {
+      return false;
+    }
+
+    fs::create_directories(target, ec);
+    ec.clear();
+    // skip_existing keeps anything the new location already has, such as a
+    // credentials directory the installer created ahead of the first start.
+    fs::copy(legacy, target, fs::copy_options::recursive | fs::copy_options::skip_existing, ec);
+    if (ec) {
+      BOOST_LOG(warning) << "config: unable to copy "sv << legacy.string() << " to "sv << target.string() << ": "sv << ec.message();
+      return false;
+    }
+
+    BOOST_LOG(info) << "config: copied previous config directory "sv << legacy.string() << " to "sv << target.string();
+    return true;
+  }
+
   void path_f(std::unordered_map<std::string, std::string> &vars, const std::string &name, fs::path &input) {
     // appdata needs to be retrieved once only
     static auto appdata = platf::appdata();
@@ -1465,6 +1491,11 @@ namespace config {
 
     bool config_loaded = false;
     try {
+#ifdef _WIN32
+      // Config lived beside vessel.exe before it moved to %ProgramData%.
+      migrate_legacy_dir(platf::appdata(), platf::legacy_appdata());
+#endif
+
       // Create appdata folder if it does not exist
       file_handler::make_directory(platf::appdata().string());
 

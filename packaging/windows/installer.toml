@@ -6,9 +6,12 @@
 #
 # The payload mirrors `cmake --install host/build`, plus admin\ (the Qt panel),
 # drivers\sudovda (from the pinned Apollo release) and tools\vessel-setup.exe,
-# which is the one binary every hook runs. The payload never contains config\:
-# that directory belongs to the machine, survives upgrades and uninstalls, and
-# vessel.exe writes its own defaults into it on first start.
+# which is the one binary every hook runs. The payload never contains config\.
+# Config and state live in %ProgramData%\Vessel\config, outside {InstallDir},
+# because an uninstall removes the whole install tree. That directory belongs
+# to the machine and survives upgrades and uninstalls; vessel.exe writes its own
+# defaults into it on first start, or copies {InstallDir}\config over from a
+# version that kept config there.
 
 [product]
 name         = "Vessel"
@@ -177,7 +180,15 @@ timeout_ms  = 60000
 
 # SudoVDA is deliberately not removed: the device is shared with Apollo and
 # anything else built on it, and the hardware id cannot tell whose it is.
-# config\ is left in place, as the NSIS installer's default answer did.
+# %ProgramData%\Vessel\config is left in place, as the NSIS installer's default
+# answer did. admin.token beside it is deleted: the host regenerates it at every
+# start.
+[[hooks.pre_uninstall]]
+id          = "admin_token"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["token", "remove"]
+sha256      = "auto"
+timeout_ms  = 30000
 
 # Forge deletes only the services this install created. A VesselService
 # registered earlier, by scripts/vessel-guarded-swap.ps1, is caught here.

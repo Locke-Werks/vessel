@@ -33,7 +33,10 @@ param(
     [string]$NetAdapter = '10GigE',
     [string]$ApolloDir = 'C:\Program Files\Apollo',
     [string]$VesselDir = 'C:\Program Files\Vessel',
-    [string]$StateDir = 'C:\ProgramData\Vessel\swap'
+    [string]$StateDir = 'C:\ProgramData\Vessel\swap',
+    # Where vessel.exe keeps config and state. Builds before it moved there used <VesselDir>\config,
+    # which vessel.exe copies over itself on first start.
+    [string]$ConfigDir = 'C:\ProgramData\Vessel\config'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -42,7 +45,7 @@ $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logFile = Join-Path $StateDir "swap-$stamp-$Mode.log"
 $keepFlag = Join-Path $StateDir 'keep'
 $vesselExe = Join-Path $VesselDir 'vessel.exe'
-$vesselLog = Join-Path $VesselDir 'config\vessel.log'
+$vesselLog = Join-Path $ConfigDir 'vessel.log'
 
 function Write-Log([string]$msg) {
     $line = '{0} {1}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $msg
@@ -138,9 +141,19 @@ switch ($Mode) {
             $oldPath = Join-Path $VesselDir $old
             if (Test-Path $oldPath) { Remove-Item $oldPath -Force; Write-Log "removed stale $old" }
         }
-        $vconf = Join-Path $VesselDir 'config'
-        if (-not (Test-Path $vconf)) {
+        $vconf = $ConfigDir
+        $legacyConf = Join-Path $VesselDir 'config'
+        if (Test-Path (Join-Path $vconf 'vessel.conf')) {
+            Write-Log "Vessel config exists in $vconf; left untouched"
+        } elseif (Test-Path $legacyConf) {
+            # vessel.exe copies <VesselDir>\config over on first start and leaves the original for a revert.
+            Write-Log "Vessel config found at $legacyConf; vessel.exe copies it to $vconf on first start"
+        } else {
             New-Item -ItemType Directory -Force $vconf | Out-Null
+            # ProgramData lets every user create files in subfolders; match what Program Files gave the
+            # old location instead: Administrators and SYSTEM full, Users read.
+            & icacls.exe $vconf /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)(F)' '*S-1-5-18:(OI)(CI)(F)' '*S-1-5-32-545:(OI)(CI)(RX)' | Out-Null
+            if ($LASTEXITCODE -ne 0) { throw "icacls on $vconf failed ($LASTEXITCODE)" }
             # Apollo keeps the upstream file names; Vessel's copies take its own names.
             $seed = [ordered]@{
                 'sunshine.conf'       = 'vessel.conf'
@@ -151,7 +164,7 @@ switch ($Mode) {
             foreach ($item in $seed.Keys) {
                 $src = Join-Path $ApolloDir "config\$item"
                 $dst = Join-Path $vconf $seed[$item]
-                if (Test-Path $src) { Copy-Item $src $dst -Recurse -Force; Write-Log "seeded config\$($seed[$item]) from Apollo's $item" }
+                if (Test-Path $src) { Copy-Item $src $dst -Recurse -Force; Write-Log "seeded $($seed[$item]) in $vconf from Apollo's $item" }
             }
             # Builds before the default moved to 47989 used 48989. Pinning keeps Apollo's ports either
             # way, so existing clients still find the host.
@@ -160,9 +173,6 @@ switch ($Mode) {
                 Add-Content -Path $vconfFile -Value 'port = 47989'
                 Write-Log 'pinned port = 47989 in the Vessel config'
             }
-        } else {
-            # A config written before the rename is adopted by vessel.exe itself on first start.
-            Write-Log 'Vessel config exists; left untouched'
         }
         $bin = '"' + (Join-Path $VesselDir 'tools\vessel-svc.exe') + '"'
         if (-not (Get-Service VesselService -ErrorAction SilentlyContinue)) {

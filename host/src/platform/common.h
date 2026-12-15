@@ -421,6 +421,13 @@ namespace platf {
 
   std::filesystem::path appdata();
 
+#ifdef _WIN32
+  /**
+   * @brief Config directory used before it moved to %ProgramData%: `config` beside the executable.
+   */
+  std::filesystem::path legacy_appdata();
+#endif
+
   std::string get_mac_address(const std::string_view &address);
 
   std::string get_local_ip_for_gateway();
