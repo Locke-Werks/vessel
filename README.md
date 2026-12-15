@@ -19,6 +19,7 @@ A remote desktop you host on your own Windows box and use from your Mac or iPad.
 
 - **A host that survives your GPU.** NVENC stays up when something else eats the VRAM. Stock builds time out, rebuild the encoder forty times and freeze until restart; Vessel reserves what the encoder needs and recovers immediately.
 - **Native Mac client.** SwiftUI, VideoToolbox HEVC 4:4:4 10-bit HDR, proper Cmd/Ctrl mapping, pointer lock. No ported game-streamer UI with a desktop sticker on it.
+  Mac client shortcuts: [clients/apple/SHORTCUTS.md](clients/apple/SHORTCUTS.md).
 - **Your camera on the host.** The client's camera shows up on the Windows box as a webcam, so Zoom on the host sees you. It rides the pairing you already did; no second PIN.
 - **Audio that doesn't fall apart when you talk.** The host asks for the mic only when an app wants it, and the client keeps high-quality Bluetooth audio where the OS allows it.
 - **A real admin panel.** Qt 6 desktop app for pairing, sessions, displays and settings, instead of a web page on localhost.

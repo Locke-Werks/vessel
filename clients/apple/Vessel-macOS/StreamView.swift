@@ -18,7 +18,8 @@ struct StreamView: NSViewRepresentable {
         controller.video.layer.frame = v.bounds
         controller.video.layer.autoresizingMask = [.layerWidthSizable, .layerHeightSizable]
         v.layer?.addSublayer(controller.video.layer)
-        v.onExit = { controller.stop() }
+        v.controller = controller
+        controller.releasePointer = { [weak v] in v?.releasePointer() }
         return v
     }
 
@@ -31,11 +32,11 @@ struct StreamView: NSViewRepresentable {
 
 /// Captures keyboard and pointer. A click locks the pointer (hidden and
 /// disassociated from cursor position, so only relative deltas flow);
-/// Ctrl+Option+Shift+Q exits the stream and Ctrl+Option releases the lock,
-/// both chosen because a Windows host has no use for that chord.
+/// Ctrl+Option releases the lock, and Ctrl+Option+Shift plus a letter runs a
+/// client action (SessionShortcut) instead of reaching the host.
 final class StreamNSView: NSView {
-    var swapCommandControl = true
-    var onExit: (() -> Void)?
+    weak var controller: StreamController?
+    private var swapCommandControl: Bool { controller?.swapCommandControl ?? true }
     private var locked = false
     private var heldModifiers: Set<UInt16> = []
 
@@ -103,12 +104,23 @@ final class StreamNSView: NSView {
 
     override func keyDown(with e: NSEvent) {
         let f = e.modifierFlags
-        if f.contains([.control, .option, .shift]), e.keyCode == 0x0C { releasePointer(); onExit?(); return }
+        if let action = shortcut(e) {
+            if !e.isARepeat { controller?.perform(action) }
+            return
+        }
         guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode, swapCommandControl: swapCommandControl) else { return }
         StreamInput.key(vk: vk, down: true, modifiers: modifiers(f))
     }
 
+    private func shortcut(_ e: NSEvent) -> SessionShortcut? {
+        let f = e.modifierFlags
+        return SessionShortcut.match(keyCode: e.keyCode, control: f.contains(.control), option: f.contains(.option),
+                                     shift: f.contains(.shift), command: f.contains(.command))
+    }
+
     override func keyUp(with e: NSEvent) {
+        // The matching key-down never reached the host, so neither does this.
+        if shortcut(e) != nil { return }
         guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode, swapCommandControl: swapCommandControl) else { return }
         StreamInput.key(vk: vk, down: false, modifiers: modifiers(e.modifierFlags))
     }
@@ -123,7 +135,10 @@ final class StreamNSView: NSView {
 
     override func flagsChanged(with e: NSEvent) {
         let f = e.modifierFlags
-        if f.contains([.control, .option]), !f.contains(.shift), !f.contains(.command) { releasePointer() }
+        if SessionShortcut.releasesPointer(control: f.contains(.control), option: f.contains(.option),
+                                           shift: f.contains(.shift), command: f.contains(.command)) {
+            releasePointer()
+        }
         guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode, swapCommandControl: swapCommandControl) else { return }
         let down = !heldModifiers.contains(e.keyCode)
         if down { heldModifiers.insert(e.keyCode) } else { heldModifiers.remove(e.keyCode) }

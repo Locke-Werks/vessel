@@ -127,6 +127,65 @@ final class StreamController: ObservableObject {
         onEnd?()
     }
 
+    // MARK: Session shortcuts
+
+    /// Cmd maps to Ctrl on the host by default; see KeyMap.windowsVK.
+    @Published var swapCommandControl = UserDefaults.standard.object(forKey: "swapCommandControl") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(swapCommandControl, forKey: "swapCommandControl") }
+    }
+    @Published var showSettings = false {
+        didSet { if showSettings { releasePointer?() } }
+    }
+    @Published var toast: String?
+    /// Set by the stream view so the controller can drop the pointer lock.
+    var releasePointer: (() -> Void)?
+    private var toastTask: Task<Void, Never>?
+
+    func perform(_ s: SessionShortcut) {
+        switch s {
+        case .disconnect: disconnect()
+        case .quitSession: quitSession()
+        case .settings: showSettings.toggle()
+        case .fullScreen: toggleFullScreen()
+        case .toggleMicrophone:
+            micOn.toggle()
+            flash(micOn ? "Microphone on" : "Microphone off")
+        case .toggleCamera:
+            cameraOn.toggle()
+            flash(cameraOn ? "Camera on" : "Camera off")
+        }
+    }
+
+    /// Ends the stream on this Mac only. The app and its virtual display stay
+    /// up on the host, so a later connection resumes where this one left off.
+    func disconnect() {
+        releasePointer?()
+        stop()
+    }
+
+    /// Ends the stream and asks the host to close the app, which also tears
+    /// down the virtual display it created for this client.
+    func quitSession() {
+        releasePointer?()
+        stop()
+        let client = client
+        Task { try? await client.cancel() }
+    }
+
+    func toggleFullScreen() {
+        (NSApp.mainWindow ?? NSApp.keyWindow)?.toggleFullScreen(nil)
+    }
+
+    func flash(_ message: String) {
+        toast = message
+        toastTask?.cancel()
+        toastTask = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(1400))
+            guard !Task.isCancelled else { return }
+            self?.toast = nil
+        }
+    }
+
     /// Starts forwarding once the stream is up, and only if the host's
     /// DESCRIBE advertised the capability and a port.
     private func startCamera() {

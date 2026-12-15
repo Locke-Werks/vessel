@@ -3,7 +3,7 @@
 ## Layout (Workstream D)
 
 - `VesselCore/`: Swift package. `CMoonlight` compiles the vendored `third_party/moonlight-common-c` submodule (with enet and nanors) plus a small OpenSSL/libopus shim; `VesselCore` is the Swift API: `HostDiscovery` (mDNS `_nvstream._tcp`), `HostClient` (serverinfo, pairing via upstream `LiNextPairingStep`, app list, launch, cancel; mTLS with a Keychain-stored identity and a Keychain-pinned host certificate), `StreamSession` (LiStartConnection with video, audio and connection callbacks bridged to Swift), `SampleBufferBuilder`, `OpusAudioPlayer`, `KeyMap`, `CameraForwarder` (camera and microphone to the host over TelePresence, through the Rust `VesselCamera-rs` static library).
-- `Vessel-macOS/`: native SwiftUI client. No Moonlight UI or code beyond the vendored protocol library.
+- `Vessel-macOS/`: native SwiftUI client. No Moonlight UI or code beyond the vendored protocol library. Keyboard shortcuts: [SHORTCUTS.md](SHORTCUTS.md).
 - `Vessel-iOS/`: the earlier skeleton; links VesselKit only for now.
 - `VesselKit/`: Vocal Cord, Quill, Spectrum.
 - `project.yml`: `xcodegen generate` produces `Vessel.xcodeproj` with both app targets.
