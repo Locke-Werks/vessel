@@ -9,7 +9,7 @@
 //! fingerprint. The header is `host/src/telepresence/tp_ffi.h`; keep the two in
 //! step by hand.
 
-use std::ffi::{CStr, c_char};
+use std::ffi::{CStr, c_char, c_void};
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -43,6 +43,63 @@ pub struct TpReceiverConfig {
     pub local_key_pem: *const c_char,
     /// Display name sent in `Hello`. May be null.
     pub name: *const c_char,
+    /// Opaque pointer handed back to every callback below.
+    pub user: *mut c_void,
+    /// The sender's `StreamConfig` audio entry: codec (0 Opus, 1 PCM s16),
+    /// sample rate and channel count. Called before the first audio packet
+    /// and on every change. May be null.
+    pub on_audio_config: Option<unsafe extern "C" fn(user: *mut c_void, codec: u8, sample_rate: u32, channels: u16)>,
+    /// One reassembled audio packet and its sender capture timestamp in
+    /// microseconds. Called on a receiver thread; must not block. May be null.
+    pub on_audio: Option<unsafe extern "C" fn(user: *mut c_void, data: *const u8, len: usize, timestamp_us: u64)>,
+    /// A decoded video picture with this sender timestamp was just presented
+    /// to the virtual camera. Called on the decode thread. May be null.
+    pub on_video_presented: Option<unsafe extern "C" fn(user: *mut c_void, timestamp_us: u64)>,
+}
+
+/// The callback half of the config, carried into the receiver's tasks.
+#[derive(Clone, Copy)]
+pub struct Callbacks {
+    pub user: *mut c_void,
+    pub on_audio_config: Option<unsafe extern "C" fn(*mut c_void, u8, u32, u16)>,
+    pub on_audio: Option<unsafe extern "C" fn(*mut c_void, *const u8, usize, u64)>,
+    pub on_video_presented: Option<unsafe extern "C" fn(*mut c_void, u64)>,
+}
+
+// SAFETY: the C side owns `user` and promises (tp_ffi.h) that it stays valid
+// and is safe to use from any thread until tp_receiver_stop returns.
+unsafe impl Send for Callbacks {}
+unsafe impl Sync for Callbacks {}
+
+impl Default for Callbacks {
+    fn default() -> Self {
+        Self { user: std::ptr::null_mut(), on_audio_config: None, on_audio: None, on_video_presented: None }
+    }
+}
+
+impl Callbacks {
+    fn audio_config(&self, a: &tp_proto::AudioConfig) {
+        if let Some(f) = self.on_audio_config {
+            let codec = match a.codec {
+                tp_proto::AudioCodec::Opus => 0,
+                _ => 1,
+            };
+            // SAFETY: contract above.
+            unsafe { f(self.user, codec, a.sample_rate, a.channels) };
+        }
+    }
+    fn audio(&self, data: &[u8], ts: u64) {
+        if let Some(f) = self.on_audio {
+            // SAFETY: contract above; `data` outlives the call.
+            unsafe { f(self.user, data.as_ptr(), data.len(), ts) };
+        }
+    }
+    fn video_presented(&self, ts: u64) {
+        if let Some(f) = self.on_video_presented {
+            // SAFETY: contract above.
+            unsafe { f(self.user, ts) };
+        }
+    }
 }
 
 pub const TP_ERROR_LEN: usize = 256;
@@ -103,6 +160,7 @@ pub struct StartParams {
     pub pin: Fingerprint,
     pub identity: Identity,
     pub name: String,
+    pub callbacks: Callbacks,
 }
 
 pub fn parse_config(cfg: &TpReceiverConfig) -> Result<StartParams, String> {
@@ -122,7 +180,14 @@ pub fn parse_config(cfg: &TpReceiverConfig) -> Result<StartParams, String> {
     // tp-proto reads the certificate and key out of one PEM bundle.
     let bundle = format!("{}\n{}", cert.trim_end(), key);
     let identity = Identity::from_pem(bundle.as_bytes()).map_err(|e| e.to_string())?;
-    Ok(StartParams { port: cfg.listen_port, pin, identity, name: name.unwrap_or("Vessel").to_string() })
+    Ok(StartParams { port: cfg.listen_port, pin, identity, name: name.unwrap_or("Vessel").to_string(),
+        callbacks: Callbacks {
+            user: cfg.user,
+            on_audio_config: cfg.on_audio_config,
+            on_audio: cfg.on_audio,
+            on_video_presented: cfg.on_video_presented,
+        },
+    })
 }
 
 /// Starts listening. Returns null on failure with the reason in `err`.
@@ -170,7 +235,7 @@ pub fn start(p: StartParams) -> Result<TpReceiver, String> {
         .map_err(|e| format!("binding UDP {}: {e}", p.port))?;
     let endpoint = Arc::new(endpoint);
     let shared = Arc::new(Shared::default());
-    runtime.spawn(accept_loop(endpoint.clone(), shared.clone()));
+    runtime.spawn(accept_loop(endpoint.clone(), shared.clone(), p.callbacks));
     Ok(TpReceiver { runtime: Some(runtime), endpoint, shared })
 }
 
@@ -198,12 +263,12 @@ impl TpReceiver {
     }
 }
 
-async fn accept_loop(ep: Arc<Endpoint>, shared: Arc<Shared>) {
+async fn accept_loop(ep: Arc<Endpoint>, shared: Arc<Shared>, cb: Callbacks) {
     loop {
         match ep.accept().await {
             Ok(session) => {
                 shared.connected.store(true, Ordering::Relaxed);
-                let reason = run_session(Arc::new(session), &shared).await;
+                let reason = run_session(Arc::new(session), &shared, cb).await;
                 shared.connected.store(false, Ordering::Relaxed);
                 shared.fps_bits.store(0, Ordering::Relaxed);
                 shared.bitrate.store(0, Ordering::Relaxed);
@@ -219,15 +284,17 @@ async fn accept_loop(ep: Arc<Endpoint>, shared: Arc<Shared>) {
 
 const KEYFRAME_REQUEST_INTERVAL: Duration = Duration::from_millis(500);
 
-async fn run_session(session: Arc<Session>, shared: &Shared) -> String {
+async fn run_session(session: Arc<Session>, shared: &Shared, cb: Callbacks) -> String {
     // recv_control is not cancel safe, so it gets its own task rather than a
     // select! arm that could drop half a frame.
     let ctrl = session.clone();
     let (bye_tx, mut bye_rx) = tokio::sync::oneshot::channel::<()>();
     tokio::spawn(async move {
         while let Ok(Some(m)) = ctrl.recv_control().await {
-            if matches!(m, ControlMessage::Bye) {
-                break;
+            match m {
+                ControlMessage::Bye => break,
+                ControlMessage::StreamConfig { audio: Some(a), .. } => cb.audio_config(&a),
+                _ => {}
             }
         }
         let _ = bye_tx.send(());
@@ -237,7 +304,9 @@ async fn run_session(session: Arc<Session>, shared: &Shared) -> String {
     // worker when this function returns clears the section, so the camera
     // goes black the moment the session ends.
     #[cfg(windows)]
-    let decoder = decode::DecodeWorker::spawn(decode::ShmOut::camera());
+    let decoder = decode::DecodeWorker::spawn(
+        decode::ShmOut::camera().with_presented(Box::new(move |ts| cb.video_presented(ts))),
+    );
     // At most one RequestKeyframe per interval: while the decoder waits for
     // a keyframe it asks on every frame, and the sender needs one, not thirty.
     let mut last_kf_request: Option<Instant> = None;
@@ -266,9 +335,12 @@ async fn run_session(session: Arc<Session>, shared: &Shared) -> String {
                         }
                     }
                 }
-                // The client's microphone is not routed anywhere yet; see
-                // docs/PROTOCOL.md. Counted so the bitrate is honest.
-                Ok(MediaEvent::Audio(f)) => { bytes += f.data.len() as u64; }
+                // Decoded, delayed for lip sync and played out by the host
+                // (src/telepresence/mic_out.cpp).
+                Ok(MediaEvent::Audio(f)) => {
+                    bytes += f.data.len() as u64;
+                    cb.audio(&f.data, f.timestamp_us);
+                }
                 Ok(MediaEvent::Loss { kind: tp_proto::StreamKind::Video, .. }) => {
                     #[cfg(windows)]
                     decoder.request_keyframe();
@@ -354,6 +426,10 @@ mod tests {
             local_cert_pem: cert.as_ptr(),
             local_key_pem: key.as_ptr(),
             name: std::ptr::null(),
+            user: std::ptr::null_mut(),
+            on_audio_config: None,
+            on_audio: None,
+            on_video_presented: None,
         };
         assert!(parse_config(&cfg).is_err());
     }
@@ -371,6 +447,10 @@ mod tests {
             local_cert_pem: cert.as_ptr(),
             local_key_pem: key.as_ptr(),
             name: std::ptr::null(),
+            user: std::ptr::null_mut(),
+            on_audio_config: None,
+            on_audio: None,
+            on_video_presented: None,
         };
         let rx = start(parse_config(&cfg).unwrap()).unwrap();
         let port = rx.local_port().unwrap();

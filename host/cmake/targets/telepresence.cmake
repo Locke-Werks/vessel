@@ -9,7 +9,11 @@
 list(APPEND SUNSHINE_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/telepresence/receiver.cpp"
         "${CMAKE_SOURCE_DIR}/src/telepresence/receiver.h"
-        "${CMAKE_SOURCE_DIR}/src/telepresence/tp_ffi.h")
+        "${CMAKE_SOURCE_DIR}/src/telepresence/tp_ffi.h"
+        "${CMAKE_SOURCE_DIR}/src/telepresence/av_sync.cpp"
+        "${CMAKE_SOURCE_DIR}/src/telepresence/av_sync.h"
+        "${CMAKE_SOURCE_DIR}/src/telepresence/mic_out.cpp"
+        "${CMAKE_SOURCE_DIR}/src/telepresence/mic_out.h")
 
 if(NOT VESSEL_TELEPRESENCE)
     message(STATUS "Camera forwarding (TelePresence receiver): disabled")

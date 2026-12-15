@@ -29,6 +29,15 @@ typedef struct tp_receiver_config {
   const char *local_key_pem;
   /** Display name sent in Hello; may be NULL. */
   const char *name;
+  /** Handed back to every callback. Must stay valid, and be safe to use from
+   *  any thread, until tp_receiver_stop returns. */
+  void *user;
+  /** Sender's audio StreamConfig: codec 0 Opus, 1 PCM s16. May be NULL. */
+  void (*on_audio_config)(void *user, uint8_t codec, uint32_t sample_rate, uint16_t channels);
+  /** One audio packet with its sender capture timestamp (us). Receiver thread; must not block. May be NULL. */
+  void (*on_audio)(void *user, const uint8_t *data, size_t len, uint64_t timestamp_us);
+  /** A picture with this sender timestamp was just presented to the camera. Decode thread. May be NULL. */
+  void (*on_video_presented)(void *user, uint64_t timestamp_us);
 } tp_receiver_config;
 
 typedef struct tp_receiver_stats {

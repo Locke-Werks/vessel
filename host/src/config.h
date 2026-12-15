@@ -202,6 +202,9 @@ namespace config {
 
     // Accept a negotiating client's camera and microphone over TelePresence.
     bool camera_forwarding;
+    // Output endpoint the forwarded microphone plays into, matched as a
+    // case-insensitive substring of its friendly name.
+    std::string camera_mic_device;
   };
 
   struct nvhttp_t {
