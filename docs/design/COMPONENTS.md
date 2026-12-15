@@ -270,8 +270,8 @@ A row of 3 numbered cards used for "how we work."
 
 ## Logo
 
-Use `assets/logo.png` (or `logo-512.png` for square placements). The wordmark is
-a custom display face — **never reset it in text**. Minimum clear space equals
+Use `assets/logo.png` (or `logo-512.png` for square placements). It is the Vessel ship
+mark, the same art as the app icon. **Never redraw or recolor it.** Minimum clear space equals
 the logo's cap height on all sides. Place only on `#000` or `#0A0A0A`. Never on
 red, never on white, never inside a frosted/photographic surface.
 

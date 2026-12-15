@@ -141,9 +141,8 @@ glows, tinted hover surfaces, accent borders.
 Both Chakra Petch and Outfit are on Google Fonts. Load via the framework's
 font loader or `<link>`/`@import`.
 
-> The wordmark in `assets/logo.png` is set in a custom display face (not
-> Chakra Petch). **Always use the supplied PNG.** Never reset the wordmark in
-> live text.
+> `assets/logo.png` is the Vessel ship mark, the same art as the app icon.
+> **Always use the supplied PNG.** Never redraw or recolor it.
 
 ### Radii: the system is sharp
 
