@@ -4,7 +4,7 @@
 
 import SwiftUI
 
-/// Specter Point tokens (docs/design/tokens/colors_and_type.css). Corners are
+/// Vessel design tokens (docs/design/tokens/colors_and_type.css). Corners are
 /// square or 2px; elevation is a red glow, never a neutral shadow.
 enum SP {
     static let black = Color(red: 0, green: 0, blue: 0)

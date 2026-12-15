@@ -1,5 +1,5 @@
 /**
- * Specter Point Intelligence — Design Tokens
+ * Vessel Design System: Design Tokens
  * Framework-agnostic. Import in TS/JS or copy values to your own token system.
  *
  * Source of truth: tokens/colors_and_type.css

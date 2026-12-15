@@ -8,7 +8,7 @@ Recreation of the **logged-in client portal** — the calmer, denser register us
 - **Risk banner** — 4-cell hairline-bordered grid: Posture · Open Findings · Frameworks · Assets.
 - **Active Assessments panel** — 4 rows with title, lead/due metadata, risk badge, thin progress bar, ghost button.
 - **Quick Actions** — 2×2 grid of card-buttons with lucide-style icons in red.
-- **Subscription card** — red-tinted panel showing Specter Aware seat utilization with a meter.
+- **Subscription card**: red-tinted panel showing Vessel Host seat utilization with a meter.
 - **ARCHON feed** — threat items with colored glow-dots (red/amber/blue), mono source-tag, timestamp.
 
 ### Conventions lifted from the codebase

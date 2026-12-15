@@ -1,7 +1,7 @@
 pragma Singleton
 import QtQuick
 
-// Specter Point tokens, from docs/design/tokens/colors_and_type.css.
+// Vessel design tokens, from docs/design/tokens/colors_and_type.css.
 QtObject {
     readonly property color black: "#000000"
     readonly property color red: "#FF0000"

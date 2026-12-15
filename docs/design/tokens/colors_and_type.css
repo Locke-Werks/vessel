@@ -1,6 +1,6 @@
-/* Specter Point Intelligence — Colors & Type
- * Brand: Tactical cybersecurity for SMBs. Monochromatic + single accent red.
- * Extracted from specterpoint/src/app/globals.css and marketing components.
+/* Vessel Design System: Colors & Type
+ * Monochromatic + single accent red.
+ * Maintained by Locke Werks.
  */
 
 /* ── Web fonts (Google Fonts — exact match to codebase's next/font) ── */
@@ -56,7 +56,7 @@
   --shadow-card-hover:  0 0 20px rgba(255, 0, 0, 0.05);
 
   /* ── Radii ── *
-   * Specter Point uses sharp corners. rounded-sm (2px) is the system standard.
+   * The system uses sharp corners. rounded-sm (2px) is the system standard.
    * Pills/circles only for status dots & step numbers.
    */
   --radius-none:  0;
@@ -168,7 +168,7 @@ a {
   color: var(--sp-red);
 }
 
-/* Mono micro-label — used above sub-product names like "Specter Aware" */
+/* Mono micro-label: used above component names like "Vessel Host" */
 .sp-mono-label {
   font-family: var(--font-mono);
   font-size: 0.6875rem; /* 11px */

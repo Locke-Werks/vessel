@@ -18,7 +18,7 @@ This rides Apple's `bluetoothHighQualityRecording` audio-session path (iPadOS 26
 
 1. **Demand-aware audio** with bidirectional, encrypted, per-client-keyed transport
 2. **Native iPad client** built for productivity — trackpad, hardware keyboard, Apple Pencil → Wintab/Windows Ink passthrough, color profile awareness
-3. **Sharp, opinionated UX** in the Specter Point design language — cinematic registration, dense product portal, no gaming chrome
+3. **Sharp, opinionated UX** in the Vessel design language: cinematic registration, dense product portal, no gaming chrome
 4. **Self-hosted only.** No cloud. No accounts. No telemetry. Pairs once, runs forever.
 
 ### Non-goals (do not build these without explicit direction)
@@ -51,14 +51,14 @@ GPLv3. Matches Sunshine/Moonlight upstream. Header on every first-party source f
 - **Drivers:** C/C++ (WDM/KMDF for Diaphragm virtual mic; SudoVDA inherited as-is)
 - **iOS client:** Objective-C / Objective-C++ (forked from Artemis)
 - **Desktop client:** C++ / Qt (forked from Moonlight-qt)
-- **WebUI:** Apollo's existing Vue stack, restyled to Specter Point language
+- **WebUI:** Apollo's existing Vue stack, restyled to the Vessel design language
 - **Build:** CMake (host/desktop), Xcode (iOS), MSBuild + WDK (drivers)
 - **CI:** GitHub Actions — Windows runners for host/desktop/drivers, macOS runners for iOS
-- **Signing:** Azure Trusted Signing under Specter Point Intelligence LLC for Windows binaries; Apple Developer account under Locke Werks for iOS
+- **Signing:** Azure Trusted Signing for Windows binaries; Apple Developer account under Locke Werks for iOS
 
 ### Brand surfaces
 
-Every surface inherits the Specter Point design language. References are in `docs/design/` (a copy of the design handoff lives here for the project — see §11).
+Every surface inherits the Vessel design language. References are in `docs/design/` (see §11).
 
 - WebUI (host control panel) → portal register (sticky sidebar, dense data, sharp cards)
 - Marketing site / GitHub README → marketing register (cinematic, scan lines, denial-as-claim copy)
@@ -89,7 +89,7 @@ vessel/
 │   ├── DRIVER_NOTES.md                ← Diaphragm dev notes, signing, WDK setup
 │   ├── IOS_AUDIO_SESSION.md           ← AVAudioSession orchestration spec
 │   ├── ARCHITECTURE.md                ← high-level component diagram and dataflow
-│   └── design/                        ← Specter Point design handoff (vendored)
+│   └── design/                        ← Vessel design system
 │       ├── README.md
 │       ├── COMPONENTS.md
 │       ├── VOICE.md
@@ -114,7 +114,7 @@ vessel/
 │   │   ├── video/                     ← inherited from Apollo, minimal changes
 │   │   ├── input/                     ← keyboard/mouse/pencil; gamepad gutted
 │   │   ├── display/                   ← SudoVDA integration (inherited)
-│   │   └── webui/                     ← Specter Point-restyled config UI
+│   │   └── webui/                     ← Vessel-restyled config UI
 │   ├── third_party/
 │   │   └── apollo_upstream/           ← submodule, vendored bits we don't fork
 │   └── tests/
@@ -135,7 +135,7 @@ vessel/
 │   │   │   ├── Audio/                 ← AVAudioSession orchestrator
 │   │   │   ├── Input/                 ← trackpad, keyboard, Pencil
 │   │   │   ├── Network/               ← protocol client
-│   │   │   ├── UI/                    ← Specter Point design system
+│   │   │   ├── UI/                    ← Vessel design system
 │   │   │   └── Resources/
 │   │   └── Tests/
 │   │
@@ -151,7 +151,7 @@ vessel/
 │   └── crypto/                        ← shared crypto primitives
 │
 ├── installer/
-│   ├── windows/                       ← WiX or NSIS, Specter Point chrome
+│   ├── windows/                       ← WiX or NSIS, Vessel chrome
 │   └── ios/                           ← TestFlight + App Store artifacts
 │
 ├── ci/
@@ -255,27 +255,27 @@ In order, with a separate PR per concern:
 
 After each PR: smoke test the host with a Moonlight-qt client to confirm desktop streaming still works.
 
-#### 1.4 Restyle the WebUI to the Specter Point portal register
+#### 1.4 Restyle the WebUI to the Vessel portal register
 
-- Replace the existing color tokens with Specter Point tokens (`docs/design/tokens/`)
+- Replace the existing color tokens with Vessel design tokens (`docs/design/tokens/`)
 - Apply the type system: Chakra Petch + Outfit, with the eyebrow + H2 pattern on every section
 - Apply the sharp-corner rule everywhere (`border-radius: 2px`)
 - Apply the red-glow shadow rule, kill all neutral drop shadows
 - Replace icons with `lucide-react` (or lucide SVGs inline if React isn't already in play)
 - Sidebar navigation in the portal pattern (260px sticky, group labels, active = red-tinted pill)
-- Sweep all copy through the Specter Point voice rules (`docs/design/VOICE.md`): no exclamation points, no emoji, denial-as-claim where appropriate
+- Sweep all copy through the Vessel voice rules (`docs/design/VOICE.md`): no exclamation points, no emoji, denial-as-claim where appropriate
 
 #### 1.5 CI/CD
 
 - GitHub Actions workflow for host: build, lint, unit test, package
-- Code signing wired to Azure Trusted Signing under Specter Point Intelligence LLC. Cert reference, not the cert itself, in CI secrets.
+- Code signing wired to Azure Trusted Signing. Cert reference, not the cert itself, in CI secrets.
 - Release workflow: tag `vX.Y.Z` triggers a signed Windows installer artifact attached to the GitHub release
 - Branch protection on `main`: required reviews, required status checks, no force-push
 
 #### 1.6 Installer
 
 - WiX or NSIS — pick in the spike's follow-up. Apollo uses NSIS; matching keeps the install/uninstall behavior consistent for users coming from Apollo.
-- Installer chrome restyled to Specter Point: black background, red accent, Chakra Petch headings, sharp corners, no rounded buttons
+- Installer chrome restyled to the Vessel design language: black background, red accent, Chakra Petch headings, sharp corners, no rounded buttons
 - Service registration as `vessel-host` (not `sunshine` or `apollo`)
 - Default port unchanged (47984/47989/47990) for protocol compatibility with existing Moonlight-qt during Phase 1
 
@@ -288,7 +288,7 @@ After each PR: smoke test the host with a Moonlight-qt client to confirm desktop
 ### Phase 1 exit criteria
 
 - v0.1.0 ships with signed installer
-- WebUI is unmistakably Specter Point on first glance
+- WebUI is unmistakably Vessel on first glance
 - A new contributor could clone the repo and build the host on their own machine following only `docs/CONVENTIONS.md`
 - CI is green on main; releases are reproducible
 
@@ -422,7 +422,7 @@ The thing ClassicOldSong wouldn't merge: do it right.
 - Create `clients/ios/` from `moonlight-stream/moonlight-ios`
 - Bring up Xcode project, signing under Locke Werks Apple Developer account
 - TestFlight pipeline wired in CI
-- First TestFlight build: rebranded Moonlight-iOS (Vessel name, Specter Point splash, no functional changes) — proves the build/sign/deliver pipeline works
+- First TestFlight build: rebranded Moonlight-iOS (Vessel name, Vessel splash, no functional changes), proving the build/sign/deliver pipeline works
 
 ### 3.2 Strip gaming UX
 
@@ -498,7 +498,7 @@ The sleeper killer feature.
 - Host renders accordingly when possible (color-managed pipeline in the encoder, where supported)
 - Important for color-critical work (Resolve, Photoshop)
 
-### 3.8 Specter Point UI
+### 3.8 Vessel UI
 
 - Portal register, adapted for touch
 - Sharp corners (2px radius), red-glow shadows only
@@ -512,8 +512,8 @@ The sleeper killer feature.
 - Privacy nutrition label: zero data collection (which is the truth)
 - Background audio entitlement justification: clear, technical, not hand-wavy
 - Demo Vessel host accessible to App Review (a temporary host with a known pairing code, scoped down to a sandboxed account)
-- Marketing screenshots in Specter Point design language
-- App Store copy in the Specter Point voice — operator-confident, no "seamless," no "magic"
+- Marketing screenshots in the Vessel design language
+- App Store copy in the Vessel voice: operator-confident, no "seamless," no "magic"
 
 ### Phase 3 exit criteria
 
@@ -536,7 +536,7 @@ Stuff that matters but doesn't block v1.
 - **Wake-on-LAN integration** — host advertises MAC, client can wake it
 - **Per-client display preferences** — iPad always wants 120Hz native res; laptop always wants 60Hz 1440p; remember per pairing
 - **Reshape the apps.json model** for productivity — workspaces instead of game launches (e.g., "Work" workspace launches Outlook + Slack + browser with specific window arrangement)
-- **Health monitoring** — service uptime, encoder health, latency stats — surfaced in the WebUI portal in proper Specter Point dense-data style
+- **Health monitoring**: service uptime, encoder health, latency stats, surfaced in the WebUI portal in proper Vessel dense-data style
 
 ---
 
@@ -546,7 +546,7 @@ Fork Moonlight-qt for Windows/Mac/Linux desktop.
 
 - Less work because the protocol is proven from Phase 0/2
 - Mostly UX strip and audio session handling parity (CoreAudio on macOS, PipeWire/ALSA on Linux, WASAPI on Windows)
-- Specter Point portal styling on the Qt UI
+- Vessel portal styling on the Qt UI
 - Same demand bridge, same encrypted audio path, same trackpad/keyboard/pencil-where-applicable
 
 ---
@@ -605,7 +605,7 @@ Lives in `docs/DRIVER_NOTES.md`. Highlights:
 ### Signing
 
 - Test signing during development (`bcdedit /set testsigning on` on dev machines)
-- Azure Trusted Signing (Specter Point Intelligence LLC cert) for release signing
+- Azure Trusted Signing for release signing
 - WHQL certification deferred until v1.0 — the test-signed driver is fine for self-hosters; WHQL matters for unattended distribution
 - Document the unsigned-driver workaround for users who can't enable test signing (none — they wait for v1.0 WHQL)
 
@@ -630,11 +630,11 @@ Lives in `docs/DRIVER_NOTES.md`. Highlights:
 
 ## 11. Design System Integration
 
-The Specter Point design language is the source of truth for every visible surface.
+The Vessel design language is the source of truth for every visible surface.
 
 ### Vendoring strategy
 
-The design handoff is copied into `docs/design/` at project init. Single read path. When the upstream design system at `~/projects/SpecterPointDesignLanguage` evolves, we re-vendor — manually, with a changelog entry — rather than pulling automatically. Two reasons: (1) we want explicit decisions about whether new Specter Point components fit Vessel; (2) Vessel may need component variants the parent system doesn't have, and we want a clear local copy to extend.
+The design system lives in `docs/design/`. Single read path. Changes to it land as deliberate, reviewed commits with a changelog entry, never as an automated sync. Vessel may need component variants the original handoff did not have, and a clear local copy is what gets extended.
 
 ### Token references
 
@@ -662,7 +662,7 @@ These are *generated* from the canonical tokens in `docs/design/tokens/` via a s
 
 ### Risk-tier color usage in Vessel
 
-Vessel doesn't have risk tiers in the Specter Point sense, but the color tokens are reused for operational status:
+Vessel doesn't have risk tiers, but the color tokens are reused for operational status:
 
 | State | Color | Usage |
 |-------|-------|-------|
@@ -671,11 +671,11 @@ Vessel doesn't have risk tiers in the Specter Point sense, but the color tokens 
 | Critical / disconnected | `red` (#FF0000) | Error states, disconnected indicator |
 | Idle / inactive | `gray-400` (#8A8A8A) | Inactive UI |
 
-Same palette discipline as Specter Point: **status colors, never decorative.**
+Same palette discipline throughout: **status colors, never decorative.**
 
 ### Anti-patterns
 
-Hard rules, drawn from the Specter Point design language and adapted for Vessel:
+Hard rules from the Vessel design language:
 
 - No medium radii (8/12/16px) anywhere. Sharp corners only.
 - No neutral drop shadows. Red-glow shadows only, or no shadow.
@@ -701,7 +701,7 @@ Hard rules, drawn from the Specter Point design language and adapted for Vessel:
 | R7 | ClassicOldSong reaction to the fork | Low | Low | Outreach is the last act before flipping public, polished product in hand. Offer to upstream the AEAD encryption work to Apollo if he wants it. Lands as "here's what I built" rather than "here's what I'm planning." |
 | R8 | iOS audio session quirks across iPad models / iOS versions | Medium | Medium | Multi-device test matrix in Phase 3 limited to hardware the developer owns. Coverage gaps surface post-launch through public bug reports — accept narrower pre-launch surface as a tradeoff of solo testing. |
 | R9 | Diaphragm driver causes audio glitches on user systems | Medium | High | Driver Verifier on every PR. Manual smoke on three Windows versions. Slow rollout — Diaphragm v0.1 ships before integration into Vessel main release. |
-| R10 | Specter Point design tokens evolve in ways that break Vessel UI | Low | Low | Vendored copy with explicit re-vendoring discipline. Vessel UI pinned to a known-good token version. |
+| R10 | Design token changes break existing Vessel UI | Low | Low | Vendored copy with explicit re-vendoring discipline. Vessel UI pinned to a known-good token version. |
 
 ---
 

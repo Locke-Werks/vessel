@@ -17,7 +17,7 @@ Submodule clones: `git clone --recurse-submodules`, or `git submodule update --i
 Earlier notes, from before the move out of `clients/ios`:
 
 - **`VesselKit/`** — Vessel-authored Swift library. Drops into a Moonlight-iOS fork as a Swift package. Owns the headline features: Vocal Cord (audio session orchestrator), Quill (Apple Pencil → Wintab), Spectrum (ICC profile transmission). Built and tested independently of the streaming engine.
-- **`Vessel/`** — App-shell skeleton. Xcode project assets, Specter Point UI baseline, app delegate. The full streaming engine fork-merges from `moonlight-stream/moonlight-ios`; that submodule lands at `clients/ios/moonlight-ios/` when Phase 3.1 starts.
+- **`Vessel/`**: App-shell skeleton. Xcode project assets, Vessel UI baseline, app delegate. The full streaming engine fork-merges from `moonlight-stream/moonlight-ios`; that submodule lands at `clients/ios/moonlight-ios/` when Phase 3.1 starts.
 
 ## Why split
 

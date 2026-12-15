@@ -74,15 +74,15 @@ Source files copied out of Apollo into our paths once Phase 1.2 stage 2 lands. S
 | Vessel path | Origin in Apollo | Reason it's forked |
 |-------------|------------------|--------------------|
 | `host/src/` | `apollo_upstream/src/` | Every productivity change touches this. Strip gaming code (Phase 1.3), add Larynx (Phase 2), add demand bridge protocol (Phase 2.3). |
-| `host/cmake/` | `apollo_upstream/cmake/` | Build-config divergence (Specter Point branding metadata, Vessel signing certificate references, our installer chrome). |
+| `host/cmake/` | `apollo_upstream/cmake/` | Build-config divergence (Vessel branding metadata, signing certificate references, our installer chrome). |
 | `host/CMakeLists.txt` | `apollo_upstream/CMakeLists.txt` | Top-level orchestration; project name / FQDN / publisher metadata change. |
-| `host/src_assets/` | `apollo_upstream/src_assets/` | Embedded icons and brand assets — replaced with Specter Point. |
-| `host/packaging/` | `apollo_upstream/packaging/` | NSIS installer chrome restyled to Specter Point (Phase 1.6). |
-| `host/src/webui/` *(future)* | `apollo_upstream/src_assets/common/assets/web/` (or wherever Apollo's Vue lives) | Restyled to Specter Point portal register (Phase 1.4). |
+| `host/src_assets/` | `apollo_upstream/src_assets/` | Embedded icons and brand assets, replaced with Vessel branding. |
+| `host/packaging/` | `apollo_upstream/packaging/` | NSIS installer chrome restyled to the Vessel design language (Phase 1.6). |
+| `host/src/webui/` *(future)* | `apollo_upstream/src_assets/common/assets/web/` (or wherever Apollo's Vue lives) | Restyled to the Vessel portal register (Phase 1.4). |
 
 ### What stays vendored vs gets forked — the rule
 
-- **If we modify it, fork it.** That includes all gaming-strip changes (Phase 1.3), all Specter Point UI work (Phase 1.4), all demand-bridge code (Phase 2.3), all encryption hardening (Phase 2.4).
+- **If we modify it, fork it.** That includes all gaming-strip changes (Phase 1.3), all Vessel UI work (Phase 1.4), all demand-bridge code (Phase 2.3), all encryption hardening (Phase 2.4).
 - **If we depend on it but don't modify it, vendor it.** Apollo's `third-party/` submodules (boost wrappers, Simple-Web-Server, FEC libraries, codec headers) stay vendored; the build pulls them via the `apollo_upstream/` submodule path.
 - **If we replace it entirely, write our own.** Diaphragm (new WDM driver, Phase 2.1) and Larynx (new WASAPI session monitor, Phase 2.3) are not forks of anything; they're net-new code under `drivers/diaphragm/` and `host/src/audio/demand_monitor.cpp`.
 
@@ -97,7 +97,7 @@ When we want to pick up upstream improvements:
 5. Commit as `chore(host): rebase apollo_upstream to <new-sha>` with the merged-changes summary in the body
 6. Update the submodule pointer at the project level
 
-The discipline is identical for `docs/design/` (Specter Point) and any future `shared/moonlight-common-c/` fork. **No automated upstream pulls.** Every absorption is a deliberate decision.
+The discipline is identical for `docs/design/` and any future `shared/moonlight-common-c/` fork. **No automated upstream pulls.** Every absorption is a deliberate decision.
 
 ---
 
@@ -113,7 +113,7 @@ vessel/
 ├── docs/
 │   ├── CONVENTIONS.md              ← engineering style + commit rules
 │   ├── ARCHITECTURE.md             ← this file
-│   ├── design/                     ← Specter Point design system (vendored)
+│   ├── design/                     ← Vessel design system (vendored)
 │   ├── private/                    ← (gitignored) outreach drafts, working notes
 │   └── spike/                      ← (gitignored) Phase 0 writeups
 │
@@ -136,7 +136,7 @@ After Phase 1.2 stage 3, the `host/` tree is populated:
 host/
 ├── CMakeLists.txt                  ← top-level orchestrator (forked from Apollo)
 ├── LICENSE                         ← duplicate of root LICENSE — cmake expects it here
-├── apollo.{ico,png,svg,icns}       ← Apollo branding placeholders, replaced in Phase 1.4 (Specter Point restyle)
+├── apollo.{ico,png,svg,icns}       ← Apollo branding placeholders, replaced in Phase 1.4 (Vessel restyle)
 ├── package.json, vite.config.js    ← WebUI build (Vite + Vue)
 ├── package-lock.json               ← committed for reproducible WebUI builds
 ├── cmake/                          ← forked build config (find_package, target setup, packaging)

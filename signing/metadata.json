@@ -2,7 +2,7 @@
   "Endpoint": "https://eus.codesigning.azure.net",
   "CodeSigningAccountName": "specterpoint",
   "CertificateProfileName": "specterpoint",
-  "_comment": "Signing via Azure account, publisher: Specter Point Intelligence, LLC",
+  "_comment": "Signing via Azure Trusted Signing",
   "ExcludeCredentials": [
     "ManagedIdentityCredential",
     "WorkloadIdentityCredential",

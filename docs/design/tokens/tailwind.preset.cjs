@@ -1,6 +1,6 @@
 /**
- * Specter Point Intelligence — Tailwind preset
- * Drop into tailwind.config.{js,ts}: `presets: [require('./design_handoff_specter_point/tokens/tailwind.preset.cjs')]`
+ * Vessel Design System: Tailwind preset
+ * Drop into tailwind.config.{js,ts}: `presets: [require('./docs/design/tokens/tailwind.preset.cjs')]`
  *
  * The codebase is on Tailwind v4 with @theme inline directives, but this v3-style preset
  * works for any project. Adjust as needed.

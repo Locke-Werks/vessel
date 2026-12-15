@@ -1,6 +1,6 @@
 # Voice & Content Guide
 
-Specter Point's writing carries as much brand identity as its visuals do.
+Vessel's writing carries as much brand identity as its visuals do.
 Use this as a reference whenever you write strings, error messages, marketing
 copy, or empty states.
 
@@ -23,11 +23,11 @@ someone who needs the work done. Tight. Slightly aggressive. Never salesy.
 | Eyebrows             | ALL CAPS, `letter-spacing 0.2em`, red, ≤2 words         | *WHAT WE DO* |
 | Buttons              | ALL CAPS, Chakra Petch semibold                         | *START AN ASSESSMENT* |
 | Nav items            | ALL CAPS, tracked                                       | *SERVICES · ABOUT · CONTACT* |
-| Product sub-labels   | mono, ALL CAPS, 11px, red, above plain-case product     | `SPECTER AWARE` / Always-on telemetry |
+| Product sub-labels   | mono, ALL CAPS, 11px, red, above plain-case product     | `VESSEL HOST` / Always-on telemetry |
 | Body                 | sentence case, contractions OK                          | *We don't sell fear.* |
 
 ## Person & address
-- **"We"** — the firm speaks as a collective. Never "Specter Point" in body.
+- **"We"**: the project speaks as a collective. Never the product name as a subject in body copy.
 - **"You"** — the reader. Rarely "your business"; never "the customer" or
   "the organization."
 - Singular sentences land hard: *No filler.* / *Not a firehose.* / *No
@@ -60,7 +60,7 @@ someone who needs the work done. Tight. Slightly aggressive. Never salesy.
 ## Error / empty / loading copy
 
 - **Errors**: state what failed and the single next step. No apology theatre.
-  *"Couldn't reach the agent. Check that Specter Aware is running."*
+  *"Couldn't reach the agent. Check that Vessel Host is running."*
 - **Empty states**: name the absence, then the action.
   *"No findings yet. Run an assessment to populate this view."*
 - **Loading**: don't narrate progress unless work exceeds 5s. If you must,

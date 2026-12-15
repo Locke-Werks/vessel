@@ -1,6 +1,6 @@
 # Component Specifications
 
-Specifications for every recurring UI element in the Specter Point system. Each
+Specifications for every recurring UI element in the Vessel design system. Each
 section gives the resting visual contract, hover/active states, and exact token
 values. Pair this with `tokens/tokens.ts` and the live HTML specimens in
 `specimens/`.
@@ -164,7 +164,7 @@ border-radius: 2px;
 ```
 Often paired with a leading 8px pulsing red dot.
 
-**Mono micro-label** — sits above product names (Specter Aware, ARCHON, Crucible).
+**Mono micro-label**: sits above product or component names (Vessel Host, Vessel Client).
 ```
 font-family: ui-monospace, ...; font-size: 11px;
 text-transform: uppercase; letter-spacing: 0.2em;
@@ -289,7 +289,7 @@ a:hover, button:hover {
 }
 ```
 
-Keep this. It is the cheapest, most-recognizable Specter Point micro-detail.
+Keep this. It is the cheapest, most-recognizable micro-detail in the system.
 
 ---
 

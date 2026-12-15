@@ -1,5 +1,5 @@
 /*
- * Vessel theme — Bootstrap overrides mapping the Specter Point design tokens
+ * Vessel theme: Bootstrap overrides mapping the Vessel design tokens
  * onto the WebUI's existing Bootstrap (vue + @lizardbyte/shared-web) base.
  *
  * Loaded after Bootstrap and apollo.css so these wins.
@@ -11,7 +11,7 @@
  *   - Voice sweep across every string and locale entry
  *   - Removal of broken pages (apps mapping)
  *
- * Specter Point rules enforced here:
+ * Design system rules enforced here:
  *   - Sharp corners only (border-radius 2px). No medium radii (8/12/16px).
  *   - Red-glow shadows only. No neutral drop shadows.
  *   - Black surfaces with red accent. No blue / purple / teal / orange.
@@ -32,7 +32,7 @@
   --bs-secondary-color:       var(--fg-3);
   --bs-tertiary-color:        var(--fg-4);
 
-  /* Accent — Specter Point red */
+  /* Accent: Vessel red */
   --bs-primary:               var(--sp-red);
   --bs-primary-rgb:           255, 0, 0;
   --bs-primary-text-emphasis: var(--sp-white);

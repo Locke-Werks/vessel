@@ -50,7 +50,7 @@ export default {
 </script>
 
 <style>
-/* Vessel: Specter Point portal-register navbar.
+/* Vessel: portal-register navbar.
  * Solid black surface, hairline bottom border, red accent on active and hover.
  * Phase 1.4 follow-up will rebuild the sidebar to the 260px sticky pattern;
  * this PR just retones the existing horizontal navbar so it stops looking

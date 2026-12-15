@@ -13,7 +13,7 @@ House style for Vessel. Follow these without exception unless a PR explicitly pr
 - No emoji, anywhere — code, comments, commit messages, branch names, PRs, release notes
 - No exclamation points
 
-This is the same operator-confident register the Specter Point voice guide describes, applied to engineering surfaces.
+This is the same operator-confident register the Vessel voice guide (`docs/design/VOICE.md`) describes, applied to engineering surfaces.
 
 ## Commits
 

@@ -2,10 +2,10 @@
 
 Brand frame + VesselKit consumer. The actual streaming engine lands as the Moonlight-iOS fork at `clients/ios/moonlight-ios/` (submodule, queued for Phase 3.1). This directory holds:
 
-- `VesselApp.swift` — SwiftUI app entry point + Specter Point design tokens
+- `VesselApp.swift`: SwiftUI app entry point + Vessel design tokens
 - `Info.plist` — bundle metadata, mic / Bluetooth / local-network usage strings, Bonjour discovery for `_nvstream._tcp`, audio + voip background modes for Vocal Cord
-- `Assets.xcassets/` — app icon + brand assets (placeholders pending Specter Point asset pass)
-- `UI/` — Specter Point view components (sidebar, eyebrow + H2 pattern, etc.)
+- `Assets.xcassets/`: app icon + brand assets (placeholders pending Vessel asset pass)
+- `UI/`: Vessel view components (sidebar, eyebrow + H2 pattern, etc.)
 
 ## Building
 
