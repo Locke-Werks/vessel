@@ -78,9 +78,6 @@ struct SessionSettingsSheet: View {
                 DevicePickerRow(title: "Microphone source", devices: controller.microphones,
                                 selection: Binding(get: { controller.microphoneSelection },
                                                    set: { controller.chooseMicrophone($0) }))
-                SettingRow(title: "Command sends Ctrl",
-                           detail: "Off: Command is the Windows key. On: Command is Ctrl, Ctrl is the Windows key",
-                           on: $controller.swapCommandControl)
             }
 
             VStack(alignment: .leading, spacing: 8) {

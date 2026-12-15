@@ -55,24 +55,14 @@ final class AnnexBTests: XCTestCase {
 
 final class KeyMapTests: XCTestCase {
     func testLettersAndDigits() {
-        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x00, swapCommandControl: true), 0x41) // A
-        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x1D, swapCommandControl: true), 0x30) // 0
+        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x00), 0x41) // A
+        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x1D), 0x30) // 0
     }
 
-    func testCommandControlSwap() {
-        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x37, swapCommandControl: true), 0xA2)
-        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x3B, swapCommandControl: true), 0x5B)
-        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x37, swapCommandControl: false), 0x5B)
-        let m = KeyMap.modifiers(shift: false, control: false, option: false, command: true, swapCommandControl: true)
-        XCTAssertEqual(m, .ctrl)
-    }
-
-    func testPositionalMappingWithoutSwap() {
-        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x37, swapCommandControl: false), 0x5B) // Cmd -> Win
-        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x3B, swapCommandControl: false), 0xA2) // Ctrl -> Ctrl
-        XCTAssertEqual(KeyMap.modifiers(shift: false, control: false, option: false, command: true,
-                                        swapCommandControl: false), .meta)
-        XCTAssertEqual(KeyMap.modifiers(shift: false, control: true, option: false, command: false,
-                                        swapCommandControl: false), .ctrl)
+    func testPositionalModifierMapping() {
+        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x37), 0x5B) // Cmd -> Win
+        XCTAssertEqual(KeyMap.windowsVK(macKeyCode: 0x3B), 0xA2) // Ctrl -> Ctrl
+        XCTAssertEqual(KeyMap.modifiers(shift: false, control: false, option: false, command: true), .meta)
+        XCTAssertEqual(KeyMap.modifiers(shift: false, control: true, option: false, command: false), .ctrl)
     }
 }

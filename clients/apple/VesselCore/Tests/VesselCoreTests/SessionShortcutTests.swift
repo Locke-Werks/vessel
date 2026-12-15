@@ -25,7 +25,7 @@ final class SessionShortcutTests: XCTestCase {
         XCTAssertEqual(Set(codes).count, codes.count)
         for s in SessionShortcut.allCases {
             // KeyMap maps the same kVK code to the Windows VK of the letter.
-            let vk = KeyMap.windowsVK(macKeyCode: s.keyCode, swapCommandControl: false)
+            let vk = KeyMap.windowsVK(macKeyCode: s.keyCode)
             XCTAssertEqual(vk, UInt16(String(s.letter).uppercased().unicodeScalars.first!.value))
         }
     }

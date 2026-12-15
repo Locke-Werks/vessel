@@ -36,7 +36,6 @@ struct StreamView: NSViewRepresentable {
 /// client action (SessionShortcut) instead of reaching the host.
 final class StreamNSView: NSView {
     weak var controller: StreamController?
-    private var swapCommandControl: Bool { controller?.swapCommandControl ?? false }
     private var locked = false
     private var heldModifiers: Set<UInt16> = []
 
@@ -99,7 +98,7 @@ final class StreamNSView: NSView {
 
     private func modifiers(_ f: NSEvent.ModifierFlags) -> UInt8 {
         KeyMap.modifiers(shift: f.contains(.shift), control: f.contains(.control), option: f.contains(.option),
-                         command: f.contains(.command), swapCommandControl: swapCommandControl).rawValue
+                         command: f.contains(.command)).rawValue
     }
 
     override func keyDown(with e: NSEvent) {
@@ -108,7 +107,7 @@ final class StreamNSView: NSView {
             if !e.isARepeat { controller?.perform(action) }
             return
         }
-        guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode, swapCommandControl: swapCommandControl) else { return }
+        guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode) else { return }
         StreamInput.key(vk: vk, down: true, modifiers: modifiers(f))
     }
 
@@ -121,7 +120,7 @@ final class StreamNSView: NSView {
     override func keyUp(with e: NSEvent) {
         // The matching key-down never reached the host, so neither does this.
         if shortcut(e) != nil { return }
-        guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode, swapCommandControl: swapCommandControl) else { return }
+        guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode) else { return }
         StreamInput.key(vk: vk, down: false, modifiers: modifiers(e.modifierFlags))
     }
 
@@ -139,7 +138,7 @@ final class StreamNSView: NSView {
                                            shift: f.contains(.shift), command: f.contains(.command)) {
             releasePointer()
         }
-        guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode, swapCommandControl: swapCommandControl) else { return }
+        guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode) else { return }
         let down = !heldModifiers.contains(e.keyCode)
         if down { heldModifiers.insert(e.keyCode) } else { heldModifiers.remove(e.keyCode) }
         StreamInput.key(vk: vk, down: down, modifiers: modifiers(f))

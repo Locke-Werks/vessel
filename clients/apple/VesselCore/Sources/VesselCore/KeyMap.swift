@@ -29,19 +29,10 @@ public enum KeyMap {
         0x4B: 0x6F, 0x4C: 0x0D, 0x47: 0x90,
     ]
 
-    /// Command is the shortcut modifier on a Mac and Control is on Windows,
-    /// so by default Cmd maps to Ctrl and Ctrl maps to the Windows key. With
-    /// the swap off, keys pass through position for position.
-    public static func windowsVK(macKeyCode: UInt16, swapCommandControl: Bool) -> UInt16? {
-        guard let vk = table[macKeyCode] else { return nil }
-        guard swapCommandControl else { return vk }
-        switch vk {
-        case 0x5B: return 0xA2 // left Cmd -> left Ctrl
-        case 0x5C: return 0xA3 // right Cmd -> right Ctrl
-        case 0xA2: return 0x5B // left Ctrl -> left Win
-        case 0xA3: return 0x5C
-        default: return vk
-        }
+    /// Keys map position for position: Command is the Windows key, Control
+    /// is Ctrl, Option is Alt.
+    public static func windowsVK(macKeyCode: UInt16) -> UInt16? {
+        table[macKeyCode]
     }
 
     public struct Modifiers: OptionSet, Sendable {
@@ -53,15 +44,12 @@ public enum KeyMap {
         public static let meta = Modifiers(rawValue: 0x08)
     }
 
-    public static func modifiers(shift: Bool, control: Bool, option: Bool, command: Bool,
-                                 swapCommandControl: Bool) -> Modifiers {
+    public static func modifiers(shift: Bool, control: Bool, option: Bool, command: Bool) -> Modifiers {
         var m: Modifiers = []
         if shift { m.insert(.shift) }
         if option { m.insert(.alt) }
-        let ctrl = swapCommandControl ? command : control
-        let meta = swapCommandControl ? control : command
-        if ctrl { m.insert(.ctrl) }
-        if meta { m.insert(.meta) }
+        if control { m.insert(.ctrl) }
+        if command { m.insert(.meta) }
         return m
     }
 }
