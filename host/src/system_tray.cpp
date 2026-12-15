@@ -10,20 +10,20 @@
     #include <accctrl.h>
     #include <aclapi.h>
     #include "platform/windows/utils.h"
-    #define TRAY_ICON WEB_DIR "images/vessel.ico"
-    #define TRAY_ICON_PLAYING WEB_DIR "images/vessel-playing.ico"
-    #define TRAY_ICON_PAUSING WEB_DIR "images/vessel-pausing.ico"
-    #define TRAY_ICON_LOCKED WEB_DIR "images/vessel-locked.ico"
+    #define TRAY_ICON SUNSHINE_ASSETS_DIR "/icons/vessel.ico"
+    #define TRAY_ICON_PLAYING SUNSHINE_ASSETS_DIR "/icons/vessel-playing.ico"
+    #define TRAY_ICON_PAUSING SUNSHINE_ASSETS_DIR "/icons/vessel-pausing.ico"
+    #define TRAY_ICON_LOCKED SUNSHINE_ASSETS_DIR "/icons/vessel-locked.ico"
   #elif defined(__linux__) || defined(linux) || defined(__linux)
     #define TRAY_ICON SUNSHINE_TRAY_PREFIX "-tray"
     #define TRAY_ICON_PLAYING SUNSHINE_TRAY_PREFIX "-playing"
     #define TRAY_ICON_PAUSING SUNSHINE_TRAY_PREFIX "-pausing"
     #define TRAY_ICON_LOCKED SUNSHINE_TRAY_PREFIX "-locked"
   #elif defined(__APPLE__) || defined(__MACH__)
-    #define TRAY_ICON WEB_DIR "images/logo-apollo-16.png"
-    #define TRAY_ICON_PLAYING WEB_DIR "images/apollo-playing-16.png"
-    #define TRAY_ICON_PAUSING WEB_DIR "images/apollo-pausing-16.png"
-    #define TRAY_ICON_LOCKED WEB_DIR "images/apollo-locked-16.png"
+    #define TRAY_ICON SUNSHINE_ASSETS_DIR "/icons/vessel.png"
+    #define TRAY_ICON_PLAYING SUNSHINE_ASSETS_DIR "/icons/vessel-playing.png"
+    #define TRAY_ICON_PAUSING SUNSHINE_ASSETS_DIR "/icons/vessel-pausing.png"
+    #define TRAY_ICON_LOCKED SUNSHINE_ASSETS_DIR "/icons/vessel-locked.png"
     #include <dispatch/dispatch.h>
   #endif
 
