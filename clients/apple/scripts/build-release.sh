@@ -72,7 +72,13 @@ xcodebuild -project "$APPLE/Vessel.xcodeproj" -scheme Vessel-macOS \
     ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO \
     MARKETING_VERSION="$SHORT_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
     CODE_SIGNING_ALLOWED=NO \
-    build | tail -5
+    build > "$OUT/xcodebuild.log" 2>&1 || {
+        grep -E 'error:|fatal' "$OUT/xcodebuild.log" | sort -u | head -40 >&2
+        tail -40 "$OUT/xcodebuild.log" >&2
+        exit 1
+    }
+xcodebuild -version
+tail -3 "$OUT/xcodebuild.log"
 
 APP="$OUT/Vessel.app"
 ditto "$DERIVED/Build/Products/Release/Vessel.app" "$APP"
