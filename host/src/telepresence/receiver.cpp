@@ -17,6 +17,7 @@
 #include "src/logging.h"
 #include "src/network.h"
 #include "src/vessel_flags.h"
+#include "mic_out.h"
 
 #ifdef VESSEL_TELEPRESENCE
   #include "tp_ffi.h"
@@ -85,6 +86,9 @@ namespace telepresence {
     // until the owner ends.
     std::mutex mtx;
     tp_receiver *active = nullptr;
+    // Outlives `active`: the receiver's callbacks point into it until
+    // tp_receiver_stop returns.
+    std::unique_ptr<mic_out_t> mic;
     std::uint32_t owner = 0;
   }  // namespace
 
@@ -114,10 +118,23 @@ namespace telepresence {
     cfg.local_key_pem = key.c_str();
     cfg.name = config::nvhttp.sunshine_name.c_str();
 
+    mic = std::make_unique<mic_out_t>(config::stream.camera_mic_device);
+    cfg.user = mic.get();
+    cfg.on_audio_config = [](void *u, uint8_t codec, uint32_t rate, uint16_t channels) {
+      static_cast<mic_out_t *>(u)->on_audio_config(codec, rate, channels);
+    };
+    cfg.on_audio = [](void *u, const uint8_t *data, size_t len, uint64_t ts) {
+      static_cast<mic_out_t *>(u)->on_audio(data, len, ts);
+    };
+    cfg.on_video_presented = [](void *u, uint64_t ts) {
+      static_cast<mic_out_t *>(u)->on_video_presented(ts);
+    };
+
     char err[TP_ERROR_LEN] {};
     active = tp_receiver_start(&cfg, err, sizeof(err));
     if (!active) {
       BOOST_LOG(error) << "Camera forwarding: receiver failed to start: "sv << err;
+      mic.reset();
       return;
     }
     owner = session_id;
@@ -135,6 +152,7 @@ namespace telepresence {
     }
     tp_receiver_stop(active);
     active = nullptr;
+    mic.reset();
     owner = 0;
     BOOST_LOG(info) << "Camera forwarding: receiver stopped"sv;
   }
