@@ -117,9 +117,15 @@ jobs:
           ./scripts/deploy-admin.ps1 -Prefix "${{ steps.msys2.outputs.msys2-location }}\ucrt64"
 
       # Builds vessel.exe, the tools, and the Vessel Camera (nested MSVC build).
+      # BRANCH and BUILD_VERSION make cmake/prep/build_version.cmake take the
+      # tag's version instead of 0.0.0.<commit>, so vessel.exe, its version
+      # resource and the installer all report the same number.
       - name: Build host
         shell: msys2 {0}
         working-directory: host
+        env:
+          BRANCH: ${{ github.ref_name }}
+          BUILD_VERSION: ${{ steps.version.outputs.version }}
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \

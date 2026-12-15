@@ -190,15 +190,37 @@ int cmd_stop() {
     return 0;
 }
 
-// Creates the config directory and the credentials directory with the ACL the
-// old migrate-config.bat applied. Nothing is written into either: vessel.exe
-// generates its defaults on first start, and an existing config is never
-// touched, which is what keeps an upgrade from resetting settings or pairing.
+// %ProgramData%\Vessel, which holds config\ and admin.token. Outside the
+// install directory on purpose: Forge removes that whole tree on uninstall.
+std::wstring data_root() {
+    wchar_t buf[MAX_PATH];
+    const DWORD n = GetEnvironmentVariableW(L"ProgramData", buf, MAX_PATH);
+    const std::wstring base = (n > 0 && n < MAX_PATH) ? std::wstring(buf, n) : L"C:\\ProgramData";
+    return base + L"\\Vessel";
+}
+
+// Creates the config directory and the credentials directory. Nothing is
+// written into either: vessel.exe generates its defaults on first start (or
+// copies the pre-ProgramData config from <install>\config), and an existing
+// config is never touched, which is what keeps an upgrade from resetting
+// settings or pairing.
 int cmd_config() {
     const std::wstring icacls = system_dir() + L"\\icacls.exe";
-    const std::wstring config = g_root + L"\\config";
+    const std::wstring vessel = data_root();
+    const std::wstring config = vessel + L"\\config";
     const std::wstring creds = config + L"\\credentials";
+    CreateDirectoryW(vessel.c_str(), nullptr);
+    const bool fresh_config = !exists(config);
     CreateDirectoryW(config.c_str(), nullptr);
+    if (fresh_config) {
+        // ProgramData lets every user create files in subfolders. Replace that
+        // with what Program Files gave the old location: Administrators and
+        // SYSTEM full, Users read.
+        run(icacls, {config, L"/inheritance:r"});
+        run(icacls, {config, L"/grant:r", L"*S-1-5-32-544:(OI)(CI)(F)"});
+        run(icacls, {config, L"/grant:r", L"*S-1-5-18:(OI)(CI)(F)"});
+        run(icacls, {config, L"/grant:r", L"*S-1-5-32-545:(OI)(CI)(RX)"});
+    }
     const bool fresh_creds = !exists(creds);
     CreateDirectoryW(creds.c_str(), nullptr);
     if (fresh_creds) {
@@ -306,10 +328,24 @@ int cmd_service_remove() {
     return 0;
 }
 
+// Deletes admin.token. The host writes a fresh one at every start, so nothing
+// is lost; config\ beside it is deliberately kept.
+int cmd_token_remove() {
+    const std::wstring token = data_root() + L"\\admin.token";
+    if (exists(token)) {
+        log(L"deleting %ls", token.c_str());
+        if (!DeleteFileW(token.c_str())) {
+            log(L"could not delete %ls (error %lu)", token.c_str(), GetLastError());
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int usage() {
     fwprintf(stderr,
              L"usage: vessel-setup stop | config | firewall add|remove | sudovda install |\n"
-             L"                    camera register|remove | service remove\n");
+             L"                    camera register|remove | service remove | token remove\n");
     return 2;
 }
 
@@ -327,5 +363,6 @@ int wmain(int argc, wchar_t** argv) {
     if (cmd == L"sudovda" && verb == L"install") return cmd_sudovda();
     if (cmd == L"camera" && (verb == L"register" || verb == L"remove")) return cmd_camera(verb);
     if (cmd == L"service" && verb == L"remove") return cmd_service_remove();
+    if (cmd == L"token" && verb == L"remove") return cmd_token_remove();
     return usage();
 }

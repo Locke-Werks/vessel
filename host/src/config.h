@@ -331,5 +331,18 @@ namespace config {
    * @return true if the legacy file was copied to the target.
    */
   bool adopt_legacy_file(const std::filesystem::path &target, std::string_view current_name, std::string_view legacy_name);
+
+  /**
+   * @brief Copy a config directory from its previous location into a new one.
+   *
+   * Runs only when the target holds no vessel.conf and the legacy directory
+   * holds vessel.conf or sunshine.conf. Files are copied, never moved, so the
+   * previous binary still finds its config after a revert. Files already
+   * present in the target are left alone.
+   * @param target Config directory the host now uses.
+   * @param legacy Config directory an earlier version used.
+   * @return true if the legacy directory was copied.
+   */
+  bool migrate_legacy_dir(const std::filesystem::path &target, const std::filesystem::path &legacy);
   std::unordered_map<std::string, std::string> parse_config(const std::string_view &file_content);
 }  // namespace config

@@ -17,10 +17,10 @@ int main(int argc, char *argv[]) {
   app.setWindowIcon(QIcon(":/assets/vessel-admin.ico"));
 
   // Host defaults: base port 47989, config API at base+1, credentials in
-  // <install>/config/credentials. Overridable for non-default installs.
+  // %ProgramData%/Vessel/config/credentials. Overridable for non-default installs.
   QSettings s;
   const QString defaultCert =
-    QDir::fromNativeSeparators(qEnvironmentVariable("ProgramFiles", "C:/Program Files")) + "/Vessel/config/credentials/cacert.pem";
+    QDir::fromNativeSeparators(qEnvironmentVariable("ProgramData", "C:/ProgramData")) + "/Vessel/config/credentials/cacert.pem";
   const QUrl base(qEnvironmentVariable("VESSEL_ADMIN_URL", s.value("host/url", "https://localhost:47990").toString()));
   const QString cert = qEnvironmentVariable("VESSEL_ADMIN_CERT", s.value("host/cert", defaultCert).toString());
   // Written by the host at every start, readable by the console user only.

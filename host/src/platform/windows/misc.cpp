@@ -42,6 +42,7 @@
 #undef NTDDI_VERSION
 #define NTDDI_VERSION NTDDI_WIN10
 #include <Shlwapi.h>
+#include <ShlObj.h>
 
 // local includes
 #include "misc.h"
@@ -127,6 +128,22 @@ namespace platf {
   decltype(WlanSetInterface) *fn_WlanSetInterface = nullptr;
 
   std::filesystem::path appdata() {
+    // Kept outside the install directory: an uninstall removes that whole
+    // tree, and pairing, settings and state have to survive it.
+    PWSTR program_data = nullptr;
+    std::filesystem::path base;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_ProgramData, 0, nullptr, &program_data))) {
+      base = program_data;
+    } else if (const wchar_t *env = _wgetenv(L"ProgramData"); env && *env) {
+      base = env;
+    } else {
+      base = L"C:\\ProgramData";
+    }
+    CoTaskMemFree(program_data);
+    return base / L"Vessel" / L"config";
+  }
+
+  std::filesystem::path legacy_appdata() {
     WCHAR sunshine_path[MAX_PATH];
     GetModuleFileNameW(nullptr, sunshine_path, _countof(sunshine_path));
     return std::filesystem::path {sunshine_path}.remove_filename() / L"config"sv;

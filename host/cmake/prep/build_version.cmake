@@ -47,9 +47,12 @@ else()
                 RESULT_VARIABLE GIT_DESCRIBE_ERROR_CODE
                 OUTPUT_STRIP_TRAILING_WHITESPACE
         )
-        # Check if Dirty
+        # Check if Dirty. Work trees inside submodules are ignored: Apollo's
+        # nested submodules carry symlinks that a Windows checkout without
+        # core.symlinks writes as plain files, which reads as modified on every
+        # clone. A submodule moved to a different commit still counts.
         execute_process(
-                COMMAND ${GIT_EXECUTABLE} diff -b --quiet --exit-code
+                COMMAND ${GIT_EXECUTABLE} diff -b --quiet --exit-code --ignore-submodules=dirty
                 RESULT_VARIABLE GIT_IS_DIRTY
                 OUTPUT_STRIP_TRAILING_WHITESPACE
         )
