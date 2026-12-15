@@ -813,7 +813,6 @@ namespace nvhttp {
           auto addr = net::normalize_address(request->remote_endpoint().address());
           if (address_in_subnets(addr, config::sunshine.pair_auto_approve_subnets)) {
             BOOST_LOG(info) << "Autopair: approving "sv << ptr->second.client.name << " from "sv << addr.to_string();
-            ptr->second.client.autopaired = true;
             getservercert(ptr->second, tree, std::string {AUTOPAIR_PIN});
           } else {
             BOOST_LOG(info) << "Autopair: refused for "sv << addr.to_string();
