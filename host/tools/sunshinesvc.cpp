@@ -117,17 +117,12 @@ HANDLE DuplicateTokenForSession(DWORD console_session_id) {
 }
 
 HANDLE OpenLogFileHandle() {
-  WCHAR log_file_name[MAX_PATH];
-
-  // Create vessel.log in the Temp folder (usually %SYSTEMROOT%\Temp)
-  GetTempPathW(_countof(log_file_name), log_file_name);
-  wcscat_s(log_file_name, L"vessel.log");
-
-  // The file handle must be inheritable for our child process to use it
+  // vessel.exe writes its own log to config\vessel.log and mirrors the same
+  // lines to stdout. Capturing stdout to a file as well left a second copy in
+  // %SYSTEMROOT%\Temp that outlived an uninstall, so it goes to NUL. The child
+  // still needs valid standard handles, hence a device rather than none.
   SECURITY_ATTRIBUTES security_attributes = {sizeof(security_attributes), nullptr, TRUE};
-
-  // Overwrite the old vessel.log
-  return CreateFileW(log_file_name, GENERIC_WRITE, FILE_SHARE_READ, &security_attributes, CREATE_ALWAYS, 0, nullptr);
+  return CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &security_attributes, OPEN_EXISTING, 0, nullptr);
 }
 
 bool RunTerminationHelper(HANDLE console_token, DWORD pid) {
