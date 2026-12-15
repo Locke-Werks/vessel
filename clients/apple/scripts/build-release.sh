@@ -79,8 +79,9 @@ ditto "$DERIVED/Build/Products/Release/Vessel.app" "$APP"
 lipo -info "$APP/Contents/MacOS/Vessel"
 
 # Nothing outside /usr/lib and /System may be linked.
-if otool -L "$APP/Contents/MacOS/Vessel" | tail -n +2 \
-    | grep -vE '^\s+(/usr/lib/|/System/Library/)'; then
+# Indented lines are load commands; the unindented ones head each architecture.
+if otool -L "$APP/Contents/MacOS/Vessel" | grep -E '^[[:space:]]' \
+    | grep -vE '^[[:space:]]+(/usr/lib/|/System/Library/)'; then
     echo "binary links a non-system library" >&2
     exit 1
 fi
