@@ -153,8 +153,8 @@ switch ($Mode) {
                 $dst = Join-Path $vconf $seed[$item]
                 if (Test-Path $src) { Copy-Item $src $dst -Recurse -Force; Write-Log "seeded config\$($seed[$item]) from Apollo's $item" }
             }
-            # Vessel defaults to base port 48989 so a dev build can coexist with Apollo. Taking over from
-            # Apollo means taking its ports too, or existing clients knock on the wrong door.
+            # Builds before the default moved to 47989 used 48989. Pinning keeps Apollo's ports either
+            # way, so existing clients still find the host.
             $vconfFile = Join-Path $vconf 'vessel.conf'
             if (-not (Select-String -Path $vconfFile -Pattern '^\s*port\s*=' -Quiet -ErrorAction SilentlyContinue)) {
                 Add-Content -Path $vconfFile -Value 'port = 47989'
