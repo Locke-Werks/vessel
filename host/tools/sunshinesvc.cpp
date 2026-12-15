@@ -117,11 +117,25 @@ HANDLE DuplicateTokenForSession(DWORD console_session_id) {
 }
 
 HANDLE OpenLogFileHandle() {
-  // vessel.exe writes its own log to config\vessel.log and mirrors the same
-  // lines to stdout. Capturing stdout to a file as well left a second copy in
-  // %SYSTEMROOT%\Temp that outlived an uninstall, so it goes to NUL. The child
-  // still needs valid standard handles, hence a device rather than none.
+  // vessel.exe writes its full log to config\vessel.log. Console output is
+  // still captured, truncated on every start, because a failure before logging
+  // initializes (bad config path, missing DLL) shows up nowhere else. It lives
+  // beside the real log rather than in %SYSTEMROOT%\Temp so uninstall cleanup
+  // and the config directory's ACL cover it.
   SECURITY_ATTRIBUTES security_attributes = {sizeof(security_attributes), nullptr, TRUE};
+  WCHAR program_data[MAX_PATH];
+  DWORD len = GetEnvironmentVariableW(L"ProgramData", program_data, MAX_PATH);
+  if (len > 0 && len < MAX_PATH) {
+    std::wstring path = std::wstring(program_data) + L"\\Vessel\\config";
+    CreateDirectoryW((std::wstring(program_data) + L"\\Vessel").c_str(), nullptr);
+    CreateDirectoryW(path.c_str(), nullptr);
+    path += L"\\vessel-console.log";
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &security_attributes, CREATE_ALWAYS, 0, nullptr);
+    if (file != INVALID_HANDLE_VALUE) {
+      return file;
+    }
+  }
+  // The child still needs valid standard handles, hence a device rather than none.
   return CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &security_attributes, OPEN_EXISTING, 0, nullptr);
 }
 
