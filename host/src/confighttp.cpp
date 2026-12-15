@@ -25,6 +25,7 @@
 #include <Simple-Web-Server/server_https.hpp>
 
 // local includes
+#include "admin_token.h"
 #include "config.h"
 #include "confighttp.h"
 #include "crypto.h"
@@ -179,6 +180,12 @@ namespace confighttp {
   bool authenticate(resp_https_t response, req_https_t request, bool needsRedirect = false) {
     if (!checkIPOrigin(response, request))
       return false;
+    // The admin panel on this machine authenticates with the token from
+    // admin_token::file_path(); authorize() refuses it from any non-loopback peer.
+    if (auto auth = request->header.find("authorization"); auth != request->header.end() &&
+        admin_token::authorize(auth->second, request->remote_endpoint().address(), admin_token::current())) {
+      return true;
+    }
     // If credentials not set, redirect to welcome.
     if (config::sunshine.username.empty()) {
       send_redirect(response, request, "/welcome");
@@ -1266,6 +1273,7 @@ namespace confighttp {
    */
   void start() {
     auto shutdown_event = mail::man->event<bool>(mail::shutdown);
+    admin_token::init();
     auto port_https = net::map_port(PORT_HTTPS);
     auto address_family = net::af_from_enum_string(config::sunshine.address_family);
     https_server_t server { config::nvhttp.cert, config::nvhttp.pkey };
