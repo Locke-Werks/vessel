@@ -71,7 +71,13 @@ struct SessionSettingsSheet: View {
 
             VStack(alignment: .leading, spacing: 1) {
                 SettingRow(title: "Camera", detail: cameraDetail, on: $controller.cameraOn)
+                DevicePickerRow(title: "Camera source", devices: controller.cameras,
+                                selection: Binding(get: { controller.cameraSelection },
+                                                   set: { controller.chooseCamera($0) }))
                 SettingRow(title: "Microphone", detail: "Sent to the host with the camera", on: $controller.micOn)
+                DevicePickerRow(title: "Microphone source", devices: controller.microphones,
+                                selection: Binding(get: { controller.microphoneSelection },
+                                                   set: { controller.chooseMicrophone($0) }))
                 SettingRow(title: "Swap Cmd and Ctrl",
                            detail: "Cmd acts as Ctrl on the host, Ctrl as the Windows key",
                            on: $controller.swapCommandControl)
@@ -95,6 +101,7 @@ struct SessionSettingsSheet: View {
         .padding(28)
         .frame(width: 460)
         .background(SP.black)
+        .onAppear { controller.refreshDevices() }
     }
 
     private var cameraDetail: String {
@@ -130,6 +137,30 @@ private struct SettingRow: View {
                     .clipShape(RoundedRectangle(cornerRadius: SP.radius))
             }
             .buttonStyle(.plain)
+        }
+        .padding(12)
+        .background(SP.surface)
+    }
+}
+
+/// Fixed device choice, so the system default input (which follows the last
+/// headset to connect) never decides what the host hears.
+private struct DevicePickerRow: View {
+    let title: String
+    let devices: [CaptureDeviceInfo]
+    @Binding var selection: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(SP.white)
+            Spacer()
+            Picker(title, selection: $selection) {
+                Text("System default").tag(CaptureDeviceChoice.systemDefault)
+                ForEach(devices) { d in Text(d.name).tag(d.id) }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+            .frame(width: 220)
         }
         .padding(12)
         .background(SP.surface)

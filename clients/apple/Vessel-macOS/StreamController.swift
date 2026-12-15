@@ -65,6 +65,9 @@ final class StreamController: ObservableObject {
     @Published var micOn = UserDefaults.standard.object(forKey: "forwardMicrophone") as? Bool ?? true {
         didSet { UserDefaults.standard.set(micOn, forKey: "forwardMicrophone"); applyDevices() }
     }
+    /// Devices the settings pickers list, refreshed when the sheet opens.
+    @Published var microphones: [CaptureDeviceInfo] = []
+    @Published var cameras: [CaptureDeviceInfo] = []
     /// Nil when the host did not offer camera forwarding.
     @Published var cameraState: CameraForwarder.State?
     private let camera = CameraForwarder()
@@ -191,6 +194,11 @@ final class StreamController: ObservableObject {
     private func startCamera() {
         guard let offer = HostCameraOffer.current(), let der = client.pinnedCertificateDER else { return }
         cameraState = .connecting
+        refreshDevices()
+        let mic = resolve(Self.microphoneKey, microphones), cameraDevice = resolve(Self.cameraKey, cameras)
+        if micOn, mic.fellBack { flash("Microphone missing, using \(deviceName(mic.deviceID, microphones))") }
+        else if cameraOn, cameraDevice.fellBack { flash("Camera missing, using \(deviceName(cameraDevice.deviceID, cameras))") }
+        let micID = mic.deviceID, camID = cameraDevice.deviceID
         let cam = camera, client = client, wantCam = cameraOn, wantMic = micOn
         // Host.current() can block on a DNS lookup; the name is display only.
         let name = "Vessel for Mac"
@@ -198,8 +206,48 @@ final class StreamController: ObservableObject {
             // The system prompts appear here, the first time only.
             let granted = await CameraForwarder.requestAccess(camera: wantCam, microphone: wantMic)
             cam.start(host: client.host.address, offer: offer, identity: client.identity, hostCertificateDER: der,
-                      name: name, camera: granted.camera, microphone: granted.microphone)
+                      name: name, camera: granted.camera, microphone: granted.microphone, cameraID: camID,
+                      microphoneID: micID)
         }
+    }
+
+    // MARK: Device choice
+
+    private static let microphoneKey = "microphoneDevice"
+    private static let cameraKey = "cameraDevice"
+
+    func refreshDevices() {
+        microphones = CameraForwarder.microphones()
+        cameras = CameraForwarder.cameras()
+    }
+
+    private func resolve(_ key: String, _ list: [CaptureDeviceInfo]) -> CaptureDeviceChoice.Resolution {
+        CaptureDeviceChoice.resolve(saved: UserDefaults.standard.string(forKey: key), available: list)
+    }
+
+    private func deviceName(_ id: String?, _ list: [CaptureDeviceInfo]) -> String {
+        id.flatMap { id in list.first { $0.id == id }?.name } ?? "system default"
+    }
+
+    /// Picker selection: a device uniqueID, or `CaptureDeviceChoice.systemDefault`.
+    var microphoneSelection: String {
+        resolve(Self.microphoneKey, microphones).deviceID ?? CaptureDeviceChoice.systemDefault
+    }
+
+    var cameraSelection: String {
+        resolve(Self.cameraKey, cameras).deviceID ?? CaptureDeviceChoice.systemDefault
+    }
+
+    func chooseMicrophone(_ id: String) {
+        objectWillChange.send()
+        UserDefaults.standard.set(id, forKey: Self.microphoneKey)
+        camera.selectMicrophone(id == CaptureDeviceChoice.systemDefault ? nil : id)
+    }
+
+    func chooseCamera(_ id: String) {
+        objectWillChange.send()
+        UserDefaults.standard.set(id, forKey: Self.cameraKey)
+        camera.selectCamera(id == CaptureDeviceChoice.systemDefault ? nil : id)
     }
 
     private func applyDevices() {
