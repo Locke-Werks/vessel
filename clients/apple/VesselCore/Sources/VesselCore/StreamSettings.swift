@@ -22,7 +22,7 @@ public struct EncoderOverrides: Codable, Equatable, Sendable {
     public enum TwoPass: String, Codable, CaseIterable, Sendable { case off, quarter, full }
 
     public static let presetRange = 1...7
-    public static let gopRange = 0...100_000
+    public static let gopRange = 0...600
     public static let vbvRange = 50...400
     public static let slicesRange = 1...4
     public static let minQPRange = 0...51
