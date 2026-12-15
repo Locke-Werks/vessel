@@ -1,0 +1,49 @@
+# Builds and tests the macOS client. Unsigned: signing and notarization run
+# only on release tags once the OpenSSL and Opus dependencies ship as
+# xcframeworks instead of Homebrew dylibs.
+name: Apple client
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['clients/apple/**', '.gitmodules', '.github/workflows/apple-client.yml']
+  pull_request:
+    paths: ['clients/apple/**', '.gitmodules', '.github/workflows/apple-client.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    name: macOS client
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Dependencies
+        run: brew install openssl@3 opus xcodegen
+
+      - name: VesselCore tests
+        working-directory: clients/apple/VesselCore
+        run: swift test
+
+      - name: Generate project
+        working-directory: clients/apple
+        run: xcodegen generate
+
+      - name: Build Vessel-macOS
+        working-directory: clients/apple
+        run: |
+          xcodebuild -scheme Vessel-macOS -destination 'platform=macOS' \
+            -configuration Release CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            DEVELOPMENT_TEAM= build
