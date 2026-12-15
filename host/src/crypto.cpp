@@ -615,10 +615,12 @@ namespace crypto {
 
     X509_set_pubkey(x509.get(), pkey.get());
 
-    auto name = X509_get_subject_name(x509.get());
+    // Built separately because OpenSSL 4 returns the subject name as const.
+    X509_NAME *name = X509_NAME_new();
     X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, (const std::uint8_t *) cn.data(), cn.size(), -1, 0);
-
+    X509_set_subject_name(x509.get(), name);
     X509_set_issuer_name(x509.get(), name);
+    X509_NAME_free(name);
     X509_sign(x509.get(), pkey.get(), EVP_sha256());
 
     return {pem(x509), pem(pkey)};
