@@ -139,3 +139,29 @@ void vs_opus_destroy(vs_opus* dec) {
     opus_multistream_decoder_destroy(dec->dec);
     free(dec);
 }
+
+struct vs_opus_enc {
+    OpusEncoder* enc;
+};
+
+vs_opus_enc* vs_opus_enc_create(int sample_rate, int channels, int bitrate_bps) {
+    int err = 0;
+    OpusEncoder* e = opus_encoder_create(sample_rate, channels, OPUS_APPLICATION_RESTRICTED_LOWDELAY, &err);
+    if (!e || err != OPUS_OK) return NULL;
+    opus_encoder_ctl(e, OPUS_SET_BITRATE(bitrate_bps));
+    opus_encoder_ctl(e, OPUS_SET_VBR(0));
+    vs_opus_enc* out = malloc(sizeof(*out));
+    if (!out) { opus_encoder_destroy(e); return NULL; }
+    out->enc = e;
+    return out;
+}
+
+int vs_opus_enc_encode(vs_opus_enc* enc, const int16_t* pcm, int frame_size, uint8_t* out, int max_out) {
+    return opus_encode(enc->enc, pcm, frame_size, out, max_out);
+}
+
+void vs_opus_enc_destroy(vs_opus_enc* enc) {
+    if (!enc) return;
+    opus_encoder_destroy(enc->enc);
+    free(enc);
+}

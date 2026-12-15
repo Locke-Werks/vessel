@@ -63,6 +63,8 @@ public struct StreamConfig: Sendable {
     public var allowHEVC = true
     public var allowHDR = false
     public var stereoOnly = true
+    /// Vessel capability bits sent in the RTSP ANNOUNCE (docs/PROTOCOL.md section 2).
+    public var vesselFeatureFlags: UInt32 = vesselFeatureCameraForwarding
     public init() {}
 }
 
@@ -193,6 +195,8 @@ public final class StreamSession: @unchecked Sendable {
         }
         ar.capabilities = Int32(CAPABILITY_DIRECT_SUBMIT)
 
+        vs_rtsp_set_client_vessel_flags(config.vesselFeatureFlags)
+        vs_rtsp_reset_host()
         StreamSession.active = self
         let rc = LiStartConnection(&server, &stream, &cl, &dr, &ar, nil, 0, nil, 0)
         if rc != 0 {

@@ -17,6 +17,13 @@ public final class HostClient: NSObject, URLSessionDelegate, @unchecked Sendable
     private let lock = NSLock()
     private var pinnedDER: Data?
 
+    /// DER of the host certificate pinned at pairing, if any.
+    public var pinnedCertificateDER: Data? {
+        lock.lock()
+        defer { lock.unlock() }
+        return pinnedDER
+    }
+
     public init(host: HostEndpoint, identity: ClientIdentity, pinnedCertPEM: String? = nil) {
         self.host = host
         self.identity = identity

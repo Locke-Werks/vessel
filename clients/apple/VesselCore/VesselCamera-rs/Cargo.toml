@@ -1,0 +1,24 @@
+[package]
+name = "vessel-camera"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+description = "C ABI over a TelePresence Sender, for the Vessel Apple clients"
+
+[lib]
+name = "vessel_camera"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# Same revision the host's receiver (host/telepresence-ffi) pins, so both ends
+# of the camera path speak the identical wire format.
+tp-proto = { git = "https://github.com/Locke-Werks/telepresence", rev = "0811dd6bcc948cc3fa46817b44a58816810156ad" }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[profile.release]
+# Linked into a Swift app; unwinding across the C ABI is undefined.
+panic = "abort"
