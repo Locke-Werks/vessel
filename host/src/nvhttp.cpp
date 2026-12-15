@@ -40,6 +40,7 @@
 #include "zwpad.h"
 
 #ifdef _WIN32
+  #include "platform/windows/misc.h"
   #include "platform/windows/virtual_display.h"
 #endif
 
@@ -1448,6 +1449,25 @@ namespace nvhttp {
     if (config::input.enable_input_only_mode && current_appid == proc::input_only_app_id) {
       launch_session->input_only = true;
     }
+
+#ifdef _WIN32
+    // A resumed session keeps the virtual display it was launched with. When the
+    // resuming client asks for a different mode (another device, or the same one
+    // with a different usable area), resize it; otherwise the encoder scales the
+    // old desktop into the new frame and letterboxes it.
+    if (no_active_sessions && proc::proc.virtual_display && !proc::proc.display_name.empty() &&
+        launch_session->width && launch_session->height) {
+      int target_fps = launch_session->fps ? launch_session->fps : 60000;
+      if (target_fps < 1000) {
+        target_fps *= 1000;
+      }
+      if (config::video.double_refreshrate) {
+        target_fps *= 2;
+      }
+      BOOST_LOG(info) << "Resume: setting virtual display to "sv << launch_session->width << 'x' << launch_session->height;
+      VDISPLAY::changeDisplaySettings(platf::from_utf8(proc::proc.display_name).c_str(), launch_session->width & ~1, launch_session->height & ~1, target_fps);
+    }
+#endif
 
     if (no_active_sessions && !proc::proc.virtual_display) {
       // We want to prepare display only if there are no active sessions
