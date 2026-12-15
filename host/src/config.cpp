@@ -802,6 +802,28 @@ namespace config {
     }
 
     BOOST_LOG(info) << "config: copied previous config directory "sv << legacy.string() << " to "sv << target.string();
+
+    // Earlier builds seeded every new config with Apollo's sample server
+    // command, a screensaver launcher. It was never a user choice, so it is
+    // dropped on the way over rather than carried forward.
+    auto conf = target / "vessel.conf";
+    std::ifstream in(conf);
+    if (in) {
+      std::string line, kept;
+      bool dropped = false;
+      while (std::getline(in, line)) {
+        if (line.find("server_cmd") != std::string::npos && line.find("bubbles.scr") != std::string::npos) {
+          dropped = true;
+          continue;
+        }
+        kept += line + '\n';
+      }
+      in.close();
+      if (dropped) {
+        std::ofstream(conf, std::ios::trunc) << kept;
+        BOOST_LOG(info) << "config: removed the sample Bubbles server command"sv;
+      }
+    }
     return true;
   }
 

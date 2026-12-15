@@ -56,6 +56,18 @@ TEST_F(ConfigLegacyFileTest, IgnoresUserChosenPath) {
   EXPECT_FALSE(fs::exists(dir / "custom.conf"));
 }
 
+TEST_F(ConfigLegacyFileTest, MigrationDropsSampleBubblesCommand) {
+  const auto legacy = dir / "install" / "config";
+  const auto target = dir / "programdata" / "config";
+  fs::create_directories(legacy);
+  write(legacy / "vessel.conf", "port = 47989\nserver_cmd = [{\"name\":\"Bubbles\",\"cmd\":\"bubbles.scr\",\"elevated\":false}]\nmarker = 1\n");
+
+  EXPECT_TRUE(config::migrate_legacy_dir(target, legacy));
+  EXPECT_EQ(file_handler::read_file((target / "vessel.conf").string().c_str()), "port = 47989\nmarker = 1\n");
+  // The old copy is left exactly as it was.
+  EXPECT_NE(file_handler::read_file((legacy / "vessel.conf").string().c_str()).find("bubbles.scr"), std::string::npos);
+}
+
 TEST_F(ConfigLegacyFileTest, MigratesLegacyDirByCopy) {
   const auto legacy = dir / "install" / "config";
   const auto target = dir / "programdata" / "config";
