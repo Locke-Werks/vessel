@@ -14,17 +14,30 @@ cmake --build admin/build
 admin\run-admin.cmd
 ```
 
+## Deploy
+
+`scripts/deploy-admin.ps1` builds Release and assembles `admin/build/deploy`:
+the exe, `windeployqt` output, the MSYS2 DLLs Qt links against, and a
+`qt.conf` that points Qt at the local `qml/` tree. The host's Windows install
+rules copy that directory to `<prefix>/admin`, where the tray's "Open Vessel"
+launches it as the console user. Build it before `cmake --install` of the host.
+
 ## Host connection
 
 | Setting | Env var | QSettings key | Default |
 | --- | --- | --- | --- |
 | API base URL | `VESSEL_ADMIN_URL` | `host/url` | `https://localhost:47990` |
 | Pinned certificate | `VESSEL_ADMIN_CERT` | `host/cert` | `%ProgramFiles%/Vessel/config/credentials/cacert.pem` |
+| Admin token file | `VESSEL_ADMIN_TOKEN_FILE` | | `%ProgramData%/Vessel/admin.token` |
 
 The host certificate is self-signed. It is accepted only when the peer
 certificate is identical to the pinned file; with no readable pin every TLS
-connection fails. Authentication uses the WebUI credentials (`/api/login`
-session cookie).
+connection fails. Authentication is the local admin token the host writes at
+every start (`host/src/admin_token.cpp`), sent as `Authorization: Bearer`. The
+host accepts it from loopback only and the file is readable only by SYSTEM,
+Administrators and the console user, so there is no sign-in screen; see
+`docs/SECURITY.md` 3.9. The host honours the same `VESSEL_ADMIN_TOKEN_FILE`
+override.
 
 `VESSEL_ADMIN_SNAPSHOT=<file.png>` saves a frame of the window after 3 s, for
 layout checks.
@@ -39,11 +52,11 @@ Neither `HostClient` nor the QML depends on HTTP.
 
 ## Endpoints used
 
-`/api/login`, `/api/config` (GET, POST), `/api/clients/list`,
+`/api/config` (GET, POST), `/api/clients/list`,
 `/api/clients/unpair`, `/api/clients/unpair-all`, `/api/clients/disconnect`,
 `/api/pin`, `/api/apps`, `/api/apps/launch`, `/api/apps/close`,
 `/api/restart`, `/api/logs`.
 
-Not yet used: `/api/otp`, `/api/clients/update`, `/api/password`, `/api/quit`,
+Not yet used: `/api/login`, `/api/otp`, `/api/clients/update`, `/api/password`, `/api/quit`,
 `/api/configLocale`, `/api/reset-display-device-persistence`,
 `/api/covers/upload`, app create/edit/delete.

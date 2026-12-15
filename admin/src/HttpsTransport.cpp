@@ -5,14 +5,13 @@
 #include <QNetworkRequest>
 #include <QSslError>
 
-HttpsTransport::HttpsTransport(const QUrl &base, const QString &pinnedCertPath, QObject *parent)
-    : HostTransport(parent), m_base(base), m_certPath(pinnedCertPath) {
+HttpsTransport::HttpsTransport(const QUrl &base, const QString &pinnedCertPath, const QString &tokenPath, QObject *parent)
+    : HostTransport(parent), m_base(base), m_certPath(pinnedCertPath), m_tokenPath(tokenPath) {
   QFile f(pinnedCertPath);
   if (f.open(QIODevice::ReadOnly)) {
     const auto certs = QSslCertificate::fromData(f.readAll(), QSsl::Pem);
     if (!certs.isEmpty()) m_pin = certs.first();
   }
-  // The host keeps the session in an "auth" cookie; the default jar holds it.
   m_nam.setTransferTimeout(5000);
 }
 
@@ -24,6 +23,18 @@ void HttpsTransport::request(const QString &method, const QString &path, const Q
   QUrl url = m_base;
   url.setPath(path);
   QNetworkRequest req(url);
+
+  QFile tokenFile(m_tokenPath);
+  QByteArray token;
+  if (tokenFile.open(QIODevice::ReadOnly)) token = tokenFile.readAll().trimmed();
+  if (token.isEmpty()) {
+    HostReply r;
+    r.noToken = true;
+    r.error = tokenFile.exists() ? QStringLiteral("Cannot read %1").arg(m_tokenPath) : QStringLiteral("%1 does not exist").arg(m_tokenPath);
+    QMetaObject::invokeMethod(this, [cb, r] { cb(r); }, Qt::QueuedConnection);
+    return;
+  }
+  req.setRawHeader("Authorization", "Bearer " + token);
   if (!jsonBody.isNull()) req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
 
   QNetworkReply *reply = m_nam.sendCustomRequest(req, method.toLatin1(), jsonBody);

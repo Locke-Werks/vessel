@@ -15,6 +15,7 @@ struct HostReply {
   QByteArray body;
   QString error;           // transport-level failure text, empty on success
   bool reachable = true;   // false when nothing answered at all
+  bool noToken = false;    // the local admin token could not be read; nothing was sent
 };
 
 class HostTransport : public QObject {

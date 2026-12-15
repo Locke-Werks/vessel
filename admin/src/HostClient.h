@@ -11,7 +11,7 @@
 class HostClient : public QObject {
   Q_OBJECT
 
-  // unreachable | login | ready | error
+  // unreachable | notoken | denied | ready | error
   Q_PROPERTY(QString state READ state NOTIFY stateChanged)
   Q_PROPERTY(QString message READ message NOTIFY stateChanged)
   Q_PROPERTY(QString endpoint READ endpoint CONSTANT)
@@ -37,7 +37,6 @@ public:
   void setFollowLogs(bool on);
 
   Q_INVOKABLE void refresh();
-  Q_INVOKABLE void login(const QString &user, const QString &password);
   Q_INVOKABLE void saveConfig(const QVariantMap &changes);
   Q_INVOKABLE void unpair(const QString &uuid);
   Q_INVOKABLE void unpairAll();
