@@ -78,3 +78,6 @@ spike/
 # "third-party/..." cmake paths resolve from host/ without patches.
 host/third-party
 host/third-party/
+
+# Apple client: static deps built by clients/apple/scripts/build-deps.sh
+clients/apple/VesselCore/deps/

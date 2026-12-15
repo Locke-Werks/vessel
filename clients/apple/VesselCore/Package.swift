@@ -6,27 +6,21 @@
 import Foundation
 import PackageDescription
 
-// OpenSSL and libopus come from Homebrew for now (`brew install openssl@3 opus`).
-// moonlight-common-c needs libcrypto for stream encryption and pairing, and
-// expat for the pairing XML; expat ships in the Apple SDKs. A prebuilt
-// xcframework replaces the Homebrew paths before iOS work or distribution,
-// because the Homebrew dylibs are arm64 macOS only and are not embedded.
-let brew = "/opt/homebrew/opt"
-let externalCFlags = [
-    "-I\(brew)/openssl@3/include",
-    "-I\(brew)/opus/include",
-]
-let externalLinkFlags = [
-    "-L\(brew)/openssl@3/lib",
-    "-L\(brew)/opus/lib",
-    "-lcrypto",
-    "-lopus",
-]
+let packageDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+
+// OpenSSL (libcrypto) and libopus are universal static libraries built from
+// pinned source by clients/apple/scripts/build-deps.sh into deps/. Only .a
+// files are installed there, so both link statically and the app depends on
+// nothing outside the system. moonlight-common-c needs libcrypto for stream
+// encryption and pairing, and expat for the pairing XML; expat ships in the
+// Apple SDKs.
+let depsDir = "\(packageDir)/deps"
+let externalCFlags = ["-I\(depsDir)/include"]
+let externalLinkFlags = ["-L\(depsDir)/lib", "-lcrypto", "-lopus"]
 
 // The camera sender is Rust (VesselCamera-rs, a thin C ABI over TelePresence's
 // tp-proto). SwiftPM cannot run cargo, so VesselCamera-rs/build-universal.sh
 // has to have produced the static library before this package builds.
-let packageDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
 let cameraLibDir = "\(packageDir)/VesselCamera-rs/target/universal"
 
 let package = Package(
