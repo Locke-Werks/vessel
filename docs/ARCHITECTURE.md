@@ -215,7 +215,7 @@ The demand bridge — Vessel's headline feature — is being built incrementally
 | Filter config | `host/src/config.{h,cpp}`, `host/src/audio/demand_monitor.{h,cpp}` | ✅ `demand_bridge_enabled`, `demand_bridge_filter_mode` (none/whitelist/blacklist), `demand_bridge_filter` list per spec §8.1 |
 | Latency harness | `host/src/audio/demand_monitor.cpp`, `host/src/stream.cpp` | ✅ `Larynx-detect-lat=` and `Larynx-emit-lat=` info-level log lines for spec §7 budget validation |
 | Replay protection | `host/src/stream.cpp` | ✅ monotonic seq high-water mark on encrypted control frames; spec §6.5 |
-| ChaCha20-Poly1305 + HKDF-SHA256 | `host/src/crypto.{h,cpp}` | ✅ primitives landed; RFC 7539 / RFC 5869 test vectors verified |
+| ChaCha20-Poly1305 + HKDF-SHA256 | `host/src/crypto.{h,cpp}`, `host/tests/unit/test_crypto.cpp` | ✅ primitives landed; RFC 7539 / RFC 5869 vectors + demand-bridge derivation golden verified in `test_crypto.cpp` |
 | AEAD wire integration | `host/src/stream.cpp` | ⏳ apply ChaCha20-Poly1305 to demand-bridge frames specifically; gated on a future `CAP_AUDIO_AEAD` capability |
 | Per-purpose key derivation at pairing | `host/src/nvhttp.cpp` (pairing path) | ⏳ HKDF with domain-separation `info` strings (`"vessel-demand-bridge-v1"`, etc.) |
 | 24h key rotation | new control opcode | ⏳ |

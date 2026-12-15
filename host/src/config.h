@@ -16,8 +16,10 @@
 // standard includes
 #include <bitset>
 #include <chrono>
+#include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -302,6 +304,8 @@ namespace config {
     std::vector<prep_cmd_t> prep_cmds;
     std::vector<prep_cmd_t> state_cmds;
     std::vector<server_cmd_t> server_cmds;
+    // CIDR ranges whose clients pair without a PIN prompt (see nvhttp autopair).
+    std::vector<std::string> pair_auto_approve_subnets;
   };
 
   extern video_t video;
@@ -312,5 +316,14 @@ namespace config {
   extern sunshine_t sunshine;
 
   int parse(int argc, char *argv[]);
+
+  /**
+   * @brief Copy a file left under its pre-rename name into place.
+   * @param target Path the host now uses.
+   * @param current_name Default file name; any other target is left alone.
+   * @param legacy_name Upstream file name looked up beside the target.
+   * @return true if the legacy file was copied to the target.
+   */
+  bool adopt_legacy_file(const std::filesystem::path &target, std::string_view current_name, std::string_view legacy_name);
   std::unordered_map<std::string, std::string> parse_config(const std::string_view &file_content);
 }  // namespace config

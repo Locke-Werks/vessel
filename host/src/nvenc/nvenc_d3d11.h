@@ -37,6 +37,10 @@ namespace nvenc {
   protected:
     bool init_library() override;
     bool wait_for_async_event(uint32_t timeout_ms) override;
+    void on_encode_stall(uint64_t frame_index) override;
+    bool device_lost() override;
+
+    ID3D11Device *removal_probe_device = nullptr;  ///< Set by derived classes; used only for GetDeviceRemovedReason().
 
   private:
     HMODULE dll = nullptr;

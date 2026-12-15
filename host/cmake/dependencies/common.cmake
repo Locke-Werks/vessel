@@ -1,6 +1,12 @@
 # load common dependencies
 # this file will also load platform specific dependencies
 
+# A native MSYS2 UCRT64 build leaves CMAKE_SYSTEM_PROCESSOR empty, which points the prebuilt
+# FFmpeg lookup at "dist/Windows-" instead of "dist/Windows-AMD64".
+if(WIN32 AND NOT CMAKE_SYSTEM_PROCESSOR)
+    set(CMAKE_SYSTEM_PROCESSOR "AMD64")
+endif()
+
 # boost, this should be before Simple-Web-Server as it also depends on boost
 include(dependencies/Boost_Sunshine)
 

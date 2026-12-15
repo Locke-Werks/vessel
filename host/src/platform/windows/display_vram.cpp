@@ -28,6 +28,7 @@ extern "C" {
 #include "src/nvenc/nvenc_d3d11_on_cuda.h"
 #include "src/nvenc/nvenc_utils.h"
 #include "src/video.h"
+#include "vram_guard.h"
 
 #if !defined(SUNSHINE_SHADERS_DIR)  // for testing this needs to be defined in cmake as we don't do an install
   #define SUNSHINE_SHADERS_DIR SUNSHINE_ASSETS_DIR "/shaders/directx"
@@ -871,6 +872,7 @@ namespace platf::dxgi {
         BOOST_LOG(error) << "Failed to open shared image texture [0x"sv << util::hex(status).to_string_view() << ']';
         return -1;
       }
+      vram_guard::protect(img_ctx.encoder_texture.get());
 
       // Get the keyed mutex to synchronize with the capture code
       status = img_ctx.encoder_texture->QueryInterface(__uuidof(IDXGIKeyedMutex), (void **) &img_ctx.encoder_mutex);
@@ -1059,6 +1061,10 @@ namespace platf::dxgi {
   class d3d_nvenc_encode_device_t: public nvenc_encode_device_t {
   public:
     bool init_device(std::shared_ptr<platf::display_t> display, adapter_t::pointer adapter_p, pix_fmt_e pix_fmt) {
+      // Probe sessions live for one frame; reserving for them would only churn the reservation.
+      if (!nvenc::in_probe_scope()) {
+        guard.attach(adapter_p);
+      }
       buffer_format = nvenc::nvenc_format_from_sunshine_format(pix_fmt);
       if (buffer_format == NV_ENC_BUFFER_FORMAT_UNDEFINED) {
         BOOST_LOG(error) << "Unexpected pixel format for NvENC ["sv << from_pix_fmt(pix_fmt) << ']';
@@ -1090,14 +1096,27 @@ namespace platf::dxgi {
       }
 
       base.apply_colorspace(colorspace);
-      return base.init_output(nvenc_d3d->get_input_texture(), client_config.width, client_config.height) == 0;
+      if (base.init_output(nvenc_d3d->get_input_texture(), client_config.width, client_config.height) != 0) {
+        return false;
+      }
+      if (!nvenc::in_probe_scope()) {
+        vram_guard::refresh("encoder created");
+      }
+      return true;
     }
 
     int convert(platf::img_t &img_base) override {
+      // The capture pool fills in lazily, so size the reservation again once it has settled and
+      // then occasionally; refresh() is silent unless the size actually changes.
+      if (++frames == 120 || frames % 1800 == 0) {
+        vram_guard::refresh("steady state");
+      }
       return base.convert(img_base);
     }
 
   private:
+    vram_guard::session_t guard;  // first, so it is destroyed after everything below
+    uint64_t frames = 0;
     d3d_base_encode_device base;
     std::unique_ptr<nvenc::nvenc_d3d11> nvenc_d3d;
     NV_ENC_BUFFER_FORMAT buffer_format = NV_ENC_BUFFER_FORMAT_UNDEFINED;
@@ -1327,6 +1346,7 @@ namespace platf::dxgi {
         BOOST_LOG(error) << "Failed to create frame copy texture [0x"sv << util::hex(status).to_string_view() << ']';
         return false;
       }
+      vram_guard::protect(surface.get());
 
       return true;
     };
@@ -1770,6 +1790,7 @@ namespace platf::dxgi {
       BOOST_LOG(error) << "Failed to create img buf texture [0x"sv << util::hex(status).to_string_view() << ']';
       return -1;
     }
+    vram_guard::protect(img->capture_texture.get());
 
     status = device->CreateRenderTargetView(img->capture_texture.get(), nullptr, &img->capture_rt);
     if (FAILED(status)) {

@@ -7,6 +7,7 @@
 
 #ifdef _WIN32
   #include "nvenc_d3d11.h"
+  #include "src/platform/windows/vram_guard.h"
 
 namespace nvenc {
 
@@ -63,6 +64,15 @@ namespace nvenc {
 
   bool nvenc_d3d11::wait_for_async_event(uint32_t timeout_ms) {
     return WaitForSingleObject(async_event_handle, timeout_ms) == WAIT_OBJECT_0;
+  }
+
+  void nvenc_d3d11::on_encode_stall(uint64_t frame_index) {
+    // Budget and demotion numbers at the moment of a stall tell paging apart from a driver hang.
+    vram_guard::log_state("encode stall");
+  }
+
+  bool nvenc_d3d11::device_lost() {
+    return removal_probe_device && removal_probe_device->GetDeviceRemovedReason() != S_OK;
   }
 
 }  // namespace nvenc

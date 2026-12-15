@@ -1,6 +1,6 @@
 # Vessel host build — Windows MSYS2 UCRT64
 #
-# Builds host/sunshine.exe on every push to main and every PR. Mirrors the
+# Builds host/vessel.exe on every push to main and every PR. Mirrors the
 # local dev environment documented in BUILD_PLAN.md / CONVENTIONS.md:
 # MSYS2 UCRT64 with mingw-w64 GCC, ninja, OpenSSL, Boost (FetchContent
 # fallback), and the Apollo upstream submodule providing third-party deps.
@@ -12,12 +12,10 @@
 name: Host build
 
 on:
-  # Vessel: CI build is paused until we cut the first version tag. Until
-  # then this workflow only fires on tag pushes (none yet) and on manual
-  # dispatch from the Actions UI. Restore push/pull_request triggers when
-  # the v0.1.0 tag lands and we want every PR to validate again.
   push:
+    branches: [main]
     tags: ['v*']
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -184,23 +182,29 @@ jobs:
         run: |
           cmake -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DSUNSHINE_ENABLE_TRAY=ON
+            -DSUNSHINE_ENABLE_TRAY=ON \
+            -DBUILD_TESTS=ON
 
-      - name: Build sunshine
+      - name: Build vessel
         working-directory: host/build
         run: |
-          ninja sunshine
+          ninja sunshine test_sunshine
+
+      - name: Unit tests
+        working-directory: host/build/tests
+        run: |
+          ./test_sunshine.exe --gtest_filter='VramGuard*:Crypto*:ConfigLegacy*:Vessel*:Telepresence*'
 
       - name: Show binary info
         working-directory: host/build
         run: |
-          ls -la sunshine.exe
-          file sunshine.exe || true
+          ls -la vessel.exe
+          file vessel.exe || true
 
-      - name: Upload sunshine.exe artifact
+      - name: Upload vessel.exe artifact
         uses: actions/upload-artifact@v4
         with:
-          name: sunshine-windows-ucrt64
-          path: host/build/sunshine.exe
+          name: vessel-windows-ucrt64
+          path: host/build/vessel.exe
           if-no-files-found: error
           retention-days: 14
