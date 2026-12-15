@@ -62,9 +62,13 @@ final class StreamController: ObservableObject {
     init(client: HostClient, app: HostApp, info: ServerInfo) {
         var cfg = StreamConfig()
         if let screen = NSScreen.main {
-            let px = screen.convertRectToBacking(screen.frame).size
-            cfg.width = Int(px.width)
-            cfg.height = Int(px.height)
+            // Full-screen windows stop below the camera housing, so request the
+            // area under it; asking for the whole panel letterboxes the picture.
+            var usable = screen.frame
+            usable.size.height -= screen.safeAreaInsets.top
+            let px = screen.convertRectToBacking(usable).size
+            cfg.width = Int(px.width) & ~1
+            cfg.height = Int(px.height) & ~1
             cfg.fps = min(120, max(60, screen.maximumFramesPerSecond))
             cfg.allowHDR = screen.maximumPotentialExtendedDynamicRangeColorComponentValue > 1.0
         }
