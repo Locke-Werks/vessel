@@ -78,3 +78,5 @@ spike/
 # "third-party/..." cmake paths resolve from host/ without patches.
 host/third-party
 host/third-party/
+packaging/windows/build/
+packaging/windows/installer.generated.toml
