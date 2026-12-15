@@ -266,9 +266,18 @@ impl Drop for MfThread {
     }
 }
 
-/// Feeds the tp-vcam shared-memory section.
+/// Section the "Vessel Camera" (drivers/vcam) reads. tp-sink video layout,
+/// Vessel's own name, so an installed TelePresence camera is never fed by the
+/// host. Must match `VESSEL_CAMERA_SINK_NAME` in drivers/vcam/src/guids.h.
+pub const VESSEL_CAMERA_SINK: &str = "Global\\Vessel.Camera.Video.v1";
+
+/// Called with the sender timestamp of every picture as it is handed to the
+/// camera, from the decode thread. Feeds the host's A/V playout clock.
+pub type PresentedHook = Box<dyn FnMut(u64) + Send>;
+
+/// Feeds the Vessel Camera shared-memory section.
 ///
-/// The camera's media source creates `Global\TelePresence.Sink.Video.v1`
+/// The camera's media source creates `Global\Vessel.Camera.Video.v1`
 /// inside Frame Server, and only once an application opens the camera. The
 /// host cannot create it on the camera's behalf in a way the camera would
 /// read, so the writer attaches lazily and retries; frames before then have
@@ -279,6 +288,7 @@ pub struct ShmOut {
     writer: Option<tp_sink::VideoWriter>,
     last_attempt: Option<Instant>,
     scratch: Vec<u8>,
+    presented: Option<PresentedHook>,
 }
 
 const MAX_W: u32 = tp_sink::VIDEO_MAX_WIDTH;
@@ -288,14 +298,20 @@ const RETRY: Duration = Duration::from_secs(1);
 impl ShmOut {
     /// Attach to the camera's section.
     pub fn camera() -> Self {
-        Self::named(tp_sink::DEFAULT_VIDEO_NAME, false)
+        Self::named(VESSEL_CAMERA_SINK, false)
+    }
+
+    /// Report each picture's sender timestamp once it is presented.
+    pub fn with_presented(mut self, hook: PresentedHook) -> Self {
+        self.presented = Some(hook);
+        self
     }
 
     /// `create` makes the section when absent, which tests use with a
     /// `Local\` name. The camera path never creates: a section made by the
     /// host would not be the one Frame Server reads.
     pub fn named(name: &str, create: bool) -> Self {
-        Self { name: name.to_owned(), create, writer: None, last_attempt: None, scratch: Vec::new() }
+        Self { name: name.to_owned(), create, writer: None, last_attempt: None, scratch: Vec::new(), presented: None }
     }
 
     fn attach(&mut self) -> bool {
@@ -335,6 +351,11 @@ impl ShmOut {
 
 impl FrameOut for ShmOut {
     fn frame(&mut self, f: &Nv12<'_>) {
+        // Reported whether or not a camera is attached: the decode latency is
+        // what the audio playout aligns to, and it exists with no viewer too.
+        if let Some(h) = self.presented.as_mut() {
+            h(f.timestamp_us);
+        }
         if !self.attach() {
             return;
         }
