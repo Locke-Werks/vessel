@@ -78,9 +78,20 @@ final class StreamNSView: NSView {
     override func rightMouseDragged(with e: NSEvent) { relative(e) }
     override func otherMouseDragged(with e: NSEvent) { relative(e) }
 
+    // Sub-pixel remainders carried between events, so slow precise movement
+    // and gentle trackpad scrolls are not rounded away.
+    private var moveRemainder = CGPoint.zero
+    private var scrollRemainder = CGPoint.zero
+
     private func relative(_ e: NSEvent) {
         guard locked else { return }
-        StreamInput.mouseMove(dx: Int(e.deltaX), dy: Int(e.deltaY))
+        moveRemainder.x += e.deltaX
+        moveRemainder.y += e.deltaY
+        let dx = moveRemainder.x.rounded(.towardZero)
+        let dy = moveRemainder.y.rounded(.towardZero)
+        moveRemainder.x -= dx
+        moveRemainder.y -= dy
+        if dx != 0 || dy != 0 { StreamInput.mouseMove(dx: Int(dx), dy: Int(dy)) }
     }
 
     override func scrollWheel(with e: NSEvent) {
@@ -88,10 +99,14 @@ final class StreamNSView: NSView {
         // Windows expects 120 units per detent. Trackpads report precise
         // point deltas, which map to fractional detents for smooth scrolling.
         let scale: CGFloat = e.hasPreciseScrollingDeltas ? 4 : 120
-        let dy = Int(e.scrollingDeltaY * scale)
-        let dx = Int(e.scrollingDeltaX * scale)
-        if dy != 0 { StreamInput.scroll(highRes: dy) }
-        if dx != 0 { StreamInput.hscroll(highRes: -dx) }
+        scrollRemainder.x += e.scrollingDeltaX * scale
+        scrollRemainder.y += e.scrollingDeltaY * scale
+        let dx = scrollRemainder.x.rounded(.towardZero)
+        let dy = scrollRemainder.y.rounded(.towardZero)
+        scrollRemainder.x -= dx
+        scrollRemainder.y -= dy
+        if dy != 0 { StreamInput.scroll(highRes: Int(dy)) }
+        if dx != 0 { StreamInput.hscroll(highRes: -Int(dx)) }
     }
 
     // MARK: Keyboard
