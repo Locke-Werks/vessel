@@ -138,7 +138,7 @@ public final class HostClient: NSObject, URLSessionDelegate, @unchecked Sendable
     public func pair(pin: String, deviceName: String, serverInfo: ServerInfo, autopair: Bool = false) async throws -> String {
         var config = PAIRING_CONFIG()
         let pinC = strdup(pin), certC = strdup(identity.certPEM), keyC = strdup(identity.keyPEM)
-        let uidC = strdup(identity.uniqueId), nameC = strdup(deviceName)
+        let uidC = strdup(identity.uniqueId), nameC = strdup(Self.queryEncodedName(deviceName))
         defer { free(pinC); free(certC); free(keyC); free(uidC); free(nameC) }
         config.pin = UnsafePointer(pinC)
         config.clientCertPem = UnsafePointer(certC)
@@ -194,6 +194,17 @@ public final class HostClient: NSObject, URLSessionDelegate, @unchecked Sendable
     private func setPinned(pem: String) {
         lock.lock(); defer { lock.unlock() }
         pinnedDER = PinnedHosts.der(fromPEM: pem)
+    }
+
+    /// moonlight-common-c puts the device name into the pairing query string
+    /// unencoded and rejects any name with spaces or non-ASCII, falling back
+    /// to a placeholder. Percent-encoding passes its check, and the host
+    /// decodes the query, so it stores the name as written.
+    public static func queryEncodedName(_ name: String) -> String {
+        var allowed = CharacterSet.alphanumerics.intersection(.init(charactersIn: Unicode.Scalar(0)..<Unicode.Scalar(0x80)))
+        allowed.insert(charactersIn: "-._~")
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (trimmed.isEmpty ? "Vessel Mac" : trimmed).addingPercentEncoding(withAllowedCharacters: allowed) ?? "Vessel-Mac"
     }
 
     static func describe(_ status: Int32) -> String {

@@ -1091,9 +1091,16 @@ namespace stream {
                         << " to " << sync_succeeded << "/" << sync_attempted
                         << " sessions (" << skipped_no_cap << " legacy skipped)";
       } else {
-        BOOST_LOG(info) << "Larynx: MIC_DEMAND_" << name
-                        << " no eligible sessions ("
-                        << skipped_no_cap << " legacy skipped)";
+        // Broadcasts repeat at frame rate while nothing changes; only a new
+        // state or session count is worth an info line.
+        static auto last_state = static_cast<::audio::demand_state_e>(-1);
+        static decltype(skipped_no_cap) last_skipped = -1;
+        const bool changed = current.state != last_state || skipped_no_cap != last_skipped;
+        last_state = current.state;
+        last_skipped = skipped_no_cap;
+        BOOST_LOG(changed ? info : debug) << "Larynx: MIC_DEMAND_" << name
+                                          << " no eligible sessions ("
+                                          << skipped_no_cap << " legacy skipped)";
       }
     }
   }

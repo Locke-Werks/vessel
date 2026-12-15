@@ -66,3 +66,14 @@ final class KeyMapTests: XCTestCase {
         XCTAssertEqual(KeyMap.modifiers(shift: false, control: true, option: false, command: false), .ctrl)
     }
 }
+
+final class DeviceNameTests: XCTestCase {
+    func testSpacesAndPunctuationAreEncoded() {
+        XCTAssertEqual(HostClient.queryEncodedName("MacBook Air"), "MacBook%20Air")
+        XCTAssertEqual(HostClient.queryEncodedName("Nyx's iPad"), "Nyx%27s%20iPad")
+    }
+
+    func testEmptyNameFallsBack() {
+        XCTAssertEqual(HostClient.queryEncodedName("  "), "Vessel%20Mac")
+    }
+}

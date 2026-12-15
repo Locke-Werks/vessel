@@ -1,0 +1,167 @@
+[2026-12-14 21:10:07.310]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_vessel_flags.cpp:19
+[2026-12-14 21:10:07.310]: Tests:   VesselFlags/HostAdvertisesOnlyImplementedCapabilities started
+[2026-12-14 21:10:07.310]: Tests: VesselFlags/HostAdvertisesOnlyImplementedCapabilities passed
+[2026-12-14 21:10:07.310]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_vessel_flags.cpp:32
+[2026-12-14 21:10:07.310]: Tests:   VesselFlags/UnimplementedCapabilitiesAreNotAdvertised started
+[2026-12-14 21:10:07.310]: Tests: VesselFlags/UnimplementedCapabilitiesAreNotAdvertised passed
+[2026-12-14 21:10:07.310]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_telepresence.cpp:22
+[2026-12-14 21:10:07.310]: Tests:   Telepresence/CameraBitDoesNotCollideWithOtherCapabilities started
+[2026-12-14 21:10:07.310]: Tests: Telepresence/CameraBitDoesNotCollideWithOtherCapabilities passed
+[2026-12-14 21:10:07.310]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_telepresence.cpp:28
+[2026-12-14 21:10:07.310]: Tests:   Telepresence/HostAdvertisesCameraOnlyWhenBuiltAndEnabled started
+[2026-12-14 21:10:07.310]: Tests: Telepresence/HostAdvertisesCameraOnlyWhenBuiltAndEnabled passed
+[2026-12-14 21:10:07.310]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_telepresence.cpp:35
+[2026-12-14 21:10:07.310]: Tests:   Telepresence/StartsOnlyWhenBothSidesNegotiate started
+[2026-12-14 21:10:07.310]: Tests: Telepresence/StartsOnlyWhenBothSidesNegotiate passed
+[2026-12-14 21:10:07.310]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_telepresence.cpp:46
+[2026-12-14 21:10:07.310]: Tests:   Telepresence/ConfigAndBuildGateIndependently started
+[2026-12-14 21:10:07.310]: Tests: Telepresence/ConfigAndBuildGateIndependently passed
+[2026-12-14 21:10:07.310]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_telepresence.cpp:52
+[2026-12-14 21:10:07.310]: Tests:   Telepresence/RefusesWithoutAPairedCertificate started
+[2026-12-14 21:10:07.310]: Tests: Telepresence/RefusesWithoutAPairedCertificate passed
+[2026-12-14 21:10:07.310]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_telepresence.cpp:56
+[2026-12-14 21:10:07.310]: Tests:   Telepresence/PinIsSha256OfCertificateDer started
+[2026-12-14 21:10:07.329]: Tests: Telepresence/PinIsSha256OfCertificateDer passed
+[2026-12-14 21:10:07.329]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_telepresence.cpp:81
+[2026-12-14 21:10:07.329]: Tests:   Telepresence/PinRejectsGarbage started
+[2026-12-14 21:10:07.329]: Tests: Telepresence/PinRejectsGarbage passed
+[2026-12-14 21:10:07.329]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_crypto.cpp:61
+[2026-12-14 21:10:07.329]: Tests:   CryptoChaCha20Poly1305/Rfc7539CiphertextAndTagEmptyAad started
+[2026-12-14 21:10:07.329]: Tests: CryptoChaCha20Poly1305/Rfc7539CiphertextAndTagEmptyAad passed
+[2026-12-14 21:10:07.329]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_crypto.cpp:75
+[2026-12-14 21:10:07.329]: Tests:   CryptoChaCha20Poly1305/RoundTrip started
+[2026-12-14 21:10:07.329]: Tests: CryptoChaCha20Poly1305/RoundTrip passed
+[2026-12-14 21:10:07.329]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_crypto.cpp:92
+[2026-12-14 21:10:07.329]: Tests:   CryptoChaCha20Poly1305/TamperedTagFailsAuth started
+[2026-12-14 21:10:07.329]: Tests: CryptoChaCha20Poly1305/TamperedTagFailsAuth passed
+[2026-12-14 21:10:07.329]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_crypto.cpp:108
+[2026-12-14 21:10:07.329]: Tests:   CryptoChaCha20Poly1305/TamperedCiphertextFailsAuth started
+[2026-12-14 21:10:07.329]: Tests: CryptoChaCha20Poly1305/TamperedCiphertextFailsAuth passed
+[2026-12-14 21:10:07.329]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_crypto.cpp:124
+[2026-12-14 21:10:07.329]: Tests:   CryptoChaCha20Poly1305/RoundTripAcrossSizes started
+[2026-12-14 21:10:07.330]: Tests: CryptoChaCha20Poly1305/RoundTripAcrossSizes passed
+[2026-12-14 21:10:07.330]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_crypto.cpp:148
+[2026-12-14 21:10:07.330]: Tests:   CryptoHkdfSha256/Rfc5869Case1 started
+[2026-12-14 21:10:07.330]: Tests: CryptoHkdfSha256/Rfc5869Case1 passed
+[2026-12-14 21:10:07.330]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_crypto.cpp:157
+[2026-12-14 21:10:07.330]: Tests:   CryptoHkdfSha256/Rfc5869Case2LongInputs started
+[2026-12-14 21:10:07.330]: Tests: CryptoHkdfSha256/Rfc5869Case2LongInputs passed
+[2026-12-14 21:10:07.330]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_crypto.cpp:168
+[2026-12-14 21:10:07.330]: Tests:   CryptoHkdfSha256/Rfc5869Case3ZeroSaltAndInfo started
+[2026-12-14 21:10:07.330]: Tests: CryptoHkdfSha256/Rfc5869Case3ZeroSaltAndInfo passed
+[2026-12-14 21:10:07.330]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_crypto.cpp:177
+[2026-12-14 21:10:07.330]: Tests:   CryptoHkdfSha256/VesselDemandBridgeGolden started
+[2026-12-14 21:10:07.330]: Tests: CryptoHkdfSha256/VesselDemandBridgeGolden passed
+[2026-12-14 21:10:07.330]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_config_legacy.cpp:34
+[2026-12-14 21:10:07.330]: Tests:   ConfigLegacyFileTest/CopiesLegacyWhenTargetMissing started
+[2026-12-14 21:10:07.331]: Info: config: vessel.conf not found, adopted legacy C:\Users\vexam\AppData\Local\Temp\vessel_config_legacy_test\sunshine.conf
+[2026-12-14 21:10:07.332]: Tests: ConfigLegacyFileTest/CopiesLegacyWhenTargetMissing passed
+[2026-12-14 21:10:07.332]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_config_legacy.cpp:41
+[2026-12-14 21:10:07.332]: Tests:   ConfigLegacyFileTest/LeavesExistingTargetAlone started
+[2026-12-14 21:10:07.333]: Tests: ConfigLegacyFileTest/LeavesExistingTargetAlone passed
+[2026-12-14 21:10:07.333]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_config_legacy.cpp:48
+[2026-12-14 21:10:07.333]: Tests:   ConfigLegacyFileTest/NothingToAdopt started
+[2026-12-14 21:10:07.334]: Tests: ConfigLegacyFileTest/NothingToAdopt passed
+[2026-12-14 21:10:07.334]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_config_legacy.cpp:53
+[2026-12-14 21:10:07.334]: Tests:   ConfigLegacyFileTest/IgnoresUserChosenPath started
+[2026-12-14 21:10:07.334]: Tests: ConfigLegacyFileTest/IgnoresUserChosenPath passed
+[2026-12-14 21:10:07.334]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:43
+[2026-12-14 21:10:07.334]: Tests:   AvSync/NothingDueBeforeAudio started
+[2026-12-14 21:10:07.334]: Tests: AvSync/NothingDueBeforeAudio passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:50
+[2026-12-14 21:10:07.335]: Tests:   AvSync/AudioOnlyPlaysAtArrivalPlusJitterMargin started
+[2026-12-14 21:10:07.335]: Tests: AvSync/AudioOnlyPlaysAtArrivalPlusJitterMargin passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:57
+[2026-12-14 21:10:07.335]: Tests:   AvSync/AudioIsDelayedToMatchSlowerVideo started
+[2026-12-14 21:10:07.335]: Tests: AvSync/AudioIsDelayedToMatchSlowerVideo passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:65
+[2026-12-14 21:10:07.335]: Tests:   AvSync/ClockOffsetCancels started
+[2026-12-14 21:10:07.335]: Tests: AvSync/ClockOffsetCancels passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:73
+[2026-12-14 21:10:07.335]: Tests:   AvSync/NegativeOffsetCancels started
+[2026-12-14 21:10:07.335]: Tests: AvSync/NegativeOffsetCancels passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:81
+[2026-12-14 21:10:07.335]: Tests:   AvSync/FasterVideoNeverStarvesAudio started
+[2026-12-14 21:10:07.335]: Tests: AvSync/FasterVideoNeverStarvesAudio passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:87
+[2026-12-14 21:10:07.335]: Tests:   AvSync/SmallDriftDoesNotMoveBase started
+[2026-12-14 21:10:07.335]: Tests: AvSync/SmallDriftDoesNotMoveBase passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:95
+[2026-12-14 21:10:07.335]: Tests:   AvSync/LargeDriftMovesBase started
+[2026-12-14 21:10:07.335]: Tests: AvSync/LargeDriftMovesBase passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:102
+[2026-12-14 21:10:07.335]: Tests:   AvSync/VideoTimeoutFallsBackToAudioOnly started
+[2026-12-14 21:10:07.335]: Tests: AvSync/VideoTimeoutFallsBackToAudioOnly passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:110
+[2026-12-14 21:10:07.335]: Tests:   AvSync/VideoReturnReplacesStaleEstimate started
+[2026-12-14 21:10:07.335]: Tests: AvSync/VideoReturnReplacesStaleEstimate passed
+[2026-12-14 21:10:07.335]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:118
+[2026-12-14 21:10:07.336]: Tests:   AvSync/ExtraDelayIsCapped started
+[2026-12-14 21:10:07.336]: Tests: AvSync/ExtraDelayIsCapped passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:124
+[2026-12-14 21:10:07.336]: Tests:   AvSync/LateAudioRaisesBaseAtOnce started
+[2026-12-14 21:10:07.336]: Tests: AvSync/LateAudioRaisesBaseAtOnce passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:134
+[2026-12-14 21:10:07.336]: Tests:   AvSync/AudioPeakDecaysAfterSpike started
+[2026-12-14 21:10:07.336]: Tests: AvSync/AudioPeakDecaysAfterSpike passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:142
+[2026-12-14 21:10:07.336]: Tests:   AvSync/ResetForgetsState started
+[2026-12-14 21:10:07.336]: Tests: AvSync/ResetForgetsState passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_av_sync.cpp:152
+[2026-12-14 21:10:07.336]: Tests:   MicOut/DeviceNameMatchesCaseInsensitiveSubstring started
+[2026-12-14 21:10:07.336]: Tests: MicOut/DeviceNameMatchesCaseInsensitiveSubstring passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_admin_token.cpp:17
+[2026-12-14 21:10:07.336]: Tests:   AdminToken/ConstantTimeEqual started
+[2026-12-14 21:10:07.336]: Tests: AdminToken/ConstantTimeEqual passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_admin_token.cpp:27
+[2026-12-14 21:10:07.336]: Tests:   AdminToken/LoopbackDetection started
+[2026-12-14 21:10:07.336]: Tests: AdminToken/LoopbackDetection passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_admin_token.cpp:40
+[2026-12-14 21:10:07.336]: Tests:   AdminToken/AuthorizesExactBearerFromLoopback started
+[2026-12-14 21:10:07.336]: Tests: AdminToken/AuthorizesExactBearerFromLoopback passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_admin_token.cpp:46
+[2026-12-14 21:10:07.336]: Tests:   AdminToken/RejectsRemotePeersEvenWithTheToken started
+[2026-12-14 21:10:07.336]: Tests: AdminToken/RejectsRemotePeersEvenWithTheToken passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_admin_token.cpp:52
+[2026-12-14 21:10:07.336]: Tests:   AdminToken/RejectsMalformedOrWrongHeaders started
+[2026-12-14 21:10:07.336]: Tests: AdminToken/RejectsMalformedOrWrongHeaders passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/test_admin_token.cpp:65
+[2026-12-14 21:10:07.336]: Tests:   AdminToken/EmptyExpectedTokenAuthorizesNothing started
+[2026-12-14 21:10:07.336]: Tests: AdminToken/EmptyExpectedTokenAuthorizesNothing passed
+[2026-12-14 21:10:07.336]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/platform/windows/test_vram_guard.cpp:129
+[2026-12-14 21:10:07.336]: Tests:   VramGuardTest/ReservesUsagePlusTenPercent started
+[2026-12-14 21:10:07.337]: Info: vramguard: attached to the encode adapter: local budget 16000 MiB, usage 0 MiB, reserved 0 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: test: local budget 16000 MiB, usage 1000 MiB, reserved 1100 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: released the video memory reservation
+[2026-12-14 21:10:07.337]: Tests: VramGuardTest/ReservesUsagePlusTenPercent passed
+[2026-12-14 21:10:07.337]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/platform/windows/test_vram_guard.cpp:138
+[2026-12-14 21:10:07.337]: Tests:   VramGuardTest/ReservationIsCappedAtAvailable started
+[2026-12-14 21:10:07.337]: Info: vramguard: attached to the encode adapter: local budget 16000 MiB, usage 0 MiB, reserved 0 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: test: local budget 16000 MiB, usage 7900 MiB, reserved 8000 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: released the video memory reservation
+[2026-12-14 21:10:07.337]: Tests: VramGuardTest/ReservationIsCappedAtAvailable passed
+[2026-12-14 21:10:07.337]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/platform/windows/test_vram_guard.cpp:147
+[2026-12-14 21:10:07.337]: Tests:   VramGuardTest/SmallGrowthDoesNotReReserve started
+[2026-12-14 21:10:07.337]: Info: vramguard: attached to the encode adapter: local budget 16000 MiB, usage 0 MiB, reserved 0 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: test: local budget 16000 MiB, usage 1000 MiB, reserved 1100 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: test: local budget 16000 MiB, usage 1100 MiB, reserved 1210 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: released the video memory reservation
+[2026-12-14 21:10:07.337]: Tests: VramGuardTest/SmallGrowthDoesNotReReserve passed
+[2026-12-14 21:10:07.337]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/platform/windows/test_vram_guard.cpp:161
+[2026-12-14 21:10:07.337]: Tests:   VramGuardTest/NeverShrinksWhilePagedOut started
+[2026-12-14 21:10:07.337]: Info: vramguard: attached to the encode adapter: local budget 16000 MiB, usage 0 MiB, reserved 0 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: test: local budget 16000 MiB, usage 1000 MiB, reserved 1100 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: released the video memory reservation
+[2026-12-14 21:10:07.337]: Tests: VramGuardTest/NeverShrinksWhilePagedOut passed
+[2026-12-14 21:10:07.337]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/platform/windows/test_vram_guard.cpp:171
+[2026-12-14 21:10:07.337]: Tests:   VramGuardTest/ReleasedOnlyWhenLastSessionEnds started
+[2026-12-14 21:10:07.337]: Info: vramguard: attached to the encode adapter: local budget 16000 MiB, usage 0 MiB, reserved 0 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: test: local budget 16000 MiB, usage 1000 MiB, reserved 1100 MiB of 8000 MiB available; non-local usage 0 MiB
+[2026-12-14 21:10:07.337]: Info: vramguard: released the video memory reservation
+[2026-12-14 21:10:07.337]: Tests: VramGuardTest/ReleasedOnlyWhenLastSessionEnds passed
+[2026-12-14 21:10:07.337]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/platform/windows/test_vram_guard.cpp:188
+[2026-12-14 21:10:07.337]: Tests:   VramGuardTest/DisabledDoesNothing started
+[2026-12-14 21:10:07.337]: Tests: VramGuardTest/DisabledDoesNothing passed
+[2026-12-14 21:10:07.337]: Tests: From C:/Users/vexam/projects/vessel-merge/host/tests/unit/platform/windows/test_vram_guard.cpp:198
+[2026-12-14 21:10:07.337]: Tests:   VramGuardTest/NoReservationWithoutSession started
+[2026-12-14 21:10:07.337]: Tests: VramGuardTest/NoReservationWithoutSession passed
