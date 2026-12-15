@@ -160,6 +160,9 @@ namespace config {
     std::string fallback_mode;
     bool isolated_virtual_display_option;
     bool ignore_encoder_probe_failure;
+
+    // When false, every vs_* encoder override a client sends on /launch or /resume is ignored.
+    bool allow_client_encoder_overrides = true;
   };
 
   struct audio_t {

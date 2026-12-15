@@ -73,3 +73,47 @@ The 8-byte `timestamp` in every media datagram header (upstream `docs/protocol.m
 The host keeps a playout clock. For each picture it hands to the camera it measures `dv = host_now - timestamp`, and for each audio packet on arrival `da = host_now - timestamp`. The unknown sender-to-host clock offset is identical in both and cancels. An audio packet with timestamp `ts` is played so it is heard at host time `ts + base`, where `base` follows a smoothed `dv` (audio lands beside the picture captured at the same instant) but never drops below the recent peak of `da` plus a 20 ms jitter margin, and adds at most 500 ms over that floor. `base` moves only when its target drifts by more than 15 ms. With no picture presented for 2 s, audio falls back to `da` peak plus margin. Audio more than 60 ms past its slot is dropped. Implementation: `host/src/telepresence/av_sync.cpp`, tests in `host/tests/unit/test_av_sync.cpp`.
 
 A sender that stamps the two streams from different clocks gets audio offset from video by the difference, in either direction, and the host cannot detect it.
+
+## 4. Per-session encoder overrides
+
+A client can tune the host's encoder for one session before it connects, for viewers on weaker hardware or networks. Bitrate, resolution, framerate, codec, HDR, 4:4:4 and colorspace already travel in the standard launch and RTSP negotiation and are not repeated here. These parameters cover what has no wire path of its own.
+
+### 4.1 Advertisement
+
+`/serverinfo` carries `<VesselEncoderOptions>1</VesselEncoderOptions>` when the host accepts overrides. The element is omitted, not sent as `0`, when the host's `allow_client_encoder_overrides` option is off, and a stock Apollo or Sunshine host never sends it. A client shows its encoder UI only when the element is present with value `1`.
+
+### 4.2 Parameters
+
+Optional query parameters on `/launch` and `/resume`. Each one absent leaves the host's configured value in force; a present one replaces it for that session only. Names and enum words match case-insensitively, as with every other launch parameter.
+
+| Parameter | Values | Meaning |
+|---|---|---|
+| `vs_rc` | `cbr`, `vbr` | Rate control. With `vbr` the session bitrate is a ceiling the encoder may undershoot. |
+| `vs_preset` | `1`..`7` | Speed/quality preset, `1` fastest and lowest quality, `7` slowest and best. |
+| `vs_gop` | `0`..`600` | Frames between IDR frames. `0` is infinite: IDR only when the client requests one. |
+| `vs_twopass` | `off`, `quarter`, `full` | NVENC multipass resolution. |
+| `vs_aq` | `0`, `1` | Spatial adaptive quantization. |
+| `vs_vbv` | `50`..`400` | VBV buffer as a percent of one frame's average size (`bitrate / fps`). Lower means lower latency and larger quality swings. |
+| `vs_slices` | `1`..`4` | Slices per frame. Replaces the RTSP `videoEncoderSlicesPerFrame` value. |
+| `vs_minqp` | `0`..`51` | Minimum QP, H.264 and HEVC. `0` means unset and behaves as if absent. |
+
+### 4.3 Validation
+
+The host never trusts these values. A number outside its range is clamped to the nearest bound and logged at info. A value that does not parse (non-digits, a sign other than a leading `-`, whitespace, an unknown word, `vs_aq` other than `0` or `1`) drops that key alone, with a warning; the other keys still apply. When `allow_client_encoder_overrides` is off every `vs_*` key is ignored. Parsing: `host/src/video_encoder_overrides.cpp`, tests in `host/tests/unit/test_encoder_overrides.cpp`.
+
+### 4.4 Encoder mapping
+
+A key the active encoder cannot honor is ignored and logged once at info when the session starts. The host logs the effective settings at session start.
+
+| Key | NVENC | Quick Sync | AMF | Software (libx264) |
+|---|---|---|---|---|
+| `vs_rc` | `NV_ENC_PARAMS_RC_CBR` / `_VBR`, max = average | peak above average selects VBR | `rc=cbr` / `vbr_latency` | ignored |
+| `vs_preset` | `P1`..`P7` | `preset` 7 (veryfast)..1 (veryslow) | `quality` speed (1-2), balanced (3-5), quality (6-7) | ultrafast, superfast, veryfast, faster, fast, medium, slow |
+| `vs_gop` | `gopLength` and `idrPeriod` | `gop_size` | `gop_size` | `gop_size` |
+| `vs_twopass` | `multiPass` disabled / quarter / full resolution | ignored | ignored | ignored |
+| `vs_aq` | `enableAQ` | ignored | `vbaq` (H.264, HEVC) | `aq-mode` 0/1 |
+| `vs_vbv` | `vbvBufferSize` | `rc_buffer_size` | ignored | `rc_buffer_size` |
+| `vs_slices` | `sliceModeData`; AV1 tile grid | `slices` unless single-slice only | `slices` | `slices`, raised to `min_threads` |
+| `vs_minqp` | `minQP` intra and inter | `min_qp_i`, `min_qp_p` | `min_qp_i`, `min_qp_p` | `qmin` |
+
+Software HEVC (libx265) honors only `vs_preset`, `vs_vbv` and `vs_slices`; software AV1 only `vs_vbv` and `vs_slices`. On Linux, VA-API honors `vs_rc`, `vs_gop`, `vs_vbv` and `vs_slices`, and VideoToolbox honors `vs_gop` and `vs_slices`.

@@ -66,6 +66,14 @@ const config = ref(props.config)
               default="false"
     ></Checkbox>
 
+    <!-- Allow Client Encoder Overrides -->
+    <Checkbox class="mb-3"
+              id="allow_client_encoder_overrides"
+              locale-prefix="config"
+              v-model="config.allow_client_encoder_overrides"
+              default="true"
+    ></Checkbox>
+
     <!-- HEVC Support -->
     <div class="mb-3">
       <label for="hevc_mode" class="form-label">{{ $t('config.hevc_mode') }}</label>
