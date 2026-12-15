@@ -25,7 +25,7 @@ jobs:
         with:
           fetch-depth: 0
       - name: Submodules
-        run: git submodule update --init --depth 1 clients/apple/VesselCore/third_party/moonlight-common-c
+        run: git submodule update --init --recursive --depth 1 clients/apple/VesselCore/third_party/moonlight-common-c
 
       - name: Tools
         run: |
