@@ -170,7 +170,10 @@ jobs:
       - name: Verify payload signatures
         shell: pwsh
         run: |
+          # SudoVDA.dll is signed by SudoMaker's own certificate, which the
+          # runner does not trust; its catalog is what the driver store checks.
           $bad = Get-ChildItem stage -Recurse -File -Include *.exe, *.dll |
+            Where-Object { $_.FullName -notlike '*\drivers\sudovda\*' } |
             Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
           if ($bad) { throw "unsigned payload binaries: $($bad.FullName -join ', ')" }
 

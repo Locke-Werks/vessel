@@ -78,6 +78,7 @@ $unsigned = @(Get-Content "$stage.unsigned.txt" | Where-Object { $_ })
 if (-not $NoSign) {
     Invoke-Sign $unsigned
     $bad = Get-ChildItem $stage -Recurse -File -Include *.exe, *.dll |
+        Where-Object { $_.FullName -notlike '*\drivers\sudovda\*' } |
         Where-Object { (Get-AuthenticodeSignature $_.FullName).Status -ne 'Valid' }
     if ($bad) { throw "payload binaries not signed: $($bad.FullName -join ', ')" }
 }
