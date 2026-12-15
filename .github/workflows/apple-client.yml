@@ -1,12 +1,10 @@
-# Builds and tests the macOS client. Unsigned: signing and notarization run
-# only on release tags once the OpenSSL and Opus dependencies ship as
-# xcframeworks instead of Homebrew dylibs.
+# Builds and tests the macOS client, unsigned. Signed, notarized release
+# builds come from apple-release.yml on v* tags.
 name: Apple client
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
     paths: ['clients/apple/**', '.gitmodules', '.github/workflows/apple-client.yml']
   pull_request:
     paths: ['clients/apple/**', '.gitmodules', '.github/workflows/apple-client.yml']
@@ -30,8 +28,22 @@ jobs:
           submodules: recursive
           fetch-depth: 1
 
-      - name: Dependencies
-        run: brew install openssl@3 opus xcodegen
+      - name: Tools
+        run: |
+          brew install xcodegen
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+
+      - name: Cache static dependencies
+        uses: actions/cache@v4
+        with:
+          path: clients/apple/VesselCore/deps
+          key: apple-deps-${{ hashFiles('clients/apple/scripts/build-deps.sh') }}
+
+      - name: Static dependencies
+        run: clients/apple/scripts/build-deps.sh
+
+      - name: Camera library
+        run: clients/apple/VesselCore/VesselCamera-rs/build-universal.sh
 
       - name: VesselCore tests
         working-directory: clients/apple/VesselCore

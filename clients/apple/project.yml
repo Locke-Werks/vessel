@@ -34,9 +34,8 @@ targets:
         INFOPLIST_FILE: Vessel-macOS/Info.plist
         CODE_SIGN_ENTITLEMENTS: Vessel-macOS/Vessel.entitlements
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        # Homebrew libcrypto/libopus are not signed by the team, so the
-        # entitlements disable library validation until they ship as an
-        # xcframework.
+        # libcrypto and libopus link statically (scripts/build-deps.sh), so
+        # library validation stays on under the hardened runtime.
         ENABLE_HARDENED_RUNTIME: YES
         COMBINE_HIDPI_IMAGES: YES
   Vessel-iOS:
