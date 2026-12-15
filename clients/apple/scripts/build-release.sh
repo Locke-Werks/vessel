@@ -88,7 +88,7 @@ fi
 # Sign nested code inside-out, then the bundle. --options runtime and
 # --timestamp are both required for notarization.
 sign() {
-    codesign "${keychain_arg[@]}" -s "$SIGN_IDENTITY" --options runtime \
+    codesign ${keychain_arg[@]+"${keychain_arg[@]}"} -s "$SIGN_IDENTITY" --options runtime \
         --timestamp -f "$@"
 }
 if [ -d "$APP/Contents/Frameworks" ]; then
@@ -121,7 +121,7 @@ hdiutil detach "$MOUNT" >/dev/null
 hdiutil convert "$OUT/rw.dmg" -format UDZO -imagekey zlib-level=9 -o "$DMG" >/dev/null
 rm -rf "$OUT/rw.dmg" "$STAGE" "$MOUNT"
 
-codesign "${keychain_arg[@]}" -s "$SIGN_IDENTITY" --timestamp -f "$DMG"
+codesign ${keychain_arg[@]+"${keychain_arg[@]}"} -s "$SIGN_IDENTITY" --timestamp -f "$DMG"
 notarize "$DMG"
 xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"

@@ -66,6 +66,10 @@ for arch in $ARCHS; do
 
     # Opus. Built per architecture rather than in one multi-arch CMake pass,
     # because its SIMD detection probes the compiler for one target at a time.
+    # Opus has no runtime NEON detection on Apple platforms, and every arm64
+    # Mac has NEON, so it is presumed.
+    opus_arch_flags=()
+    [ "$arch" = arm64 ] && opus_arch_flags=(-DOPUS_PRESUME_NEON=ON)
     src="$WORK/opus-$arch"
     mkdir -p "$src"
     tar -xzf "$WORK/src/opus.tar.gz" -C "$src" --strip-components 1
@@ -74,7 +78,8 @@ for arch in $ARCHS; do
         -DCMAKE_OSX_DEPLOYMENT_TARGET="$MACOSX_DEPLOYMENT_TARGET" \
         -DCMAKE_INSTALL_PREFIX="$WORK/out-$arch" \
         -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_SHARED_LIBRARY=OFF \
-        -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF >/dev/null
+        -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF \
+        ${opus_arch_flags[@]+"${opus_arch_flags[@]}"} >/dev/null
     cmake --build "$src/build" -j"$JOBS" >/dev/null
     cmake --install "$src/build" >/dev/null
 done
