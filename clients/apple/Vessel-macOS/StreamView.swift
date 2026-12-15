@@ -45,6 +45,33 @@ final class StreamNSView: NSView {
         super.viewDidMoveToWindow()
         window?.makeFirstResponder(self)
         window?.acceptsMouseMovedEvents = true
+        NotificationCenter.default.removeObserver(self)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
+        guard let window else { return }
+        // Leaving the stream by any route (Space swipe, Cmd+Tab, Mission
+        // Control, another window) must give the cursor back; otherwise it
+        // stays detached and parked wherever it was, and the host is left
+        // holding whatever modifiers were down.
+        let nc = NotificationCenter.default
+        nc.addObserver(self, selector: #selector(focusLost), name: NSWindow.didResignKeyNotification, object: window)
+        nc.addObserver(self, selector: #selector(focusLost), name: NSApplication.didResignActiveNotification, object: nil)
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(focusLost),
+                                                          name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
+    }
+
+    @objc private func focusLost() {
+        for code in heldModifiers {
+            if let vk = KeyMap.windowsVK(macKeyCode: code) {
+                StreamInput.key(vk: vk, down: false, modifiers: 0)
+            }
+        }
+        heldModifiers.removeAll()
+        if locked {
+            for b in [StreamInput.buttonLeft, StreamInput.buttonRight, StreamInput.buttonMiddle] {
+                StreamInput.mouseButton(b, down: false)
+            }
+        }
+        releasePointer()
     }
 
     func lockPointer() {
