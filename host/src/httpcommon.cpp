@@ -32,6 +32,13 @@
 #include "rtsp.h"
 #include "utility.h"
 
+#ifdef _WIN32
+  #include <windows.h>
+  #include <aclapi.h>
+  // rpcdce.h maps uuid_t to UUID, which collides with uuid_util::uuid_t below.
+  #undef uuid_t
+#endif
+
 namespace http {
   using namespace std::literals;
   namespace fs = std::filesystem;
@@ -39,6 +46,43 @@ namespace http {
 
   int reload_user_creds(const std::string &file);
   bool user_creds_exist(const std::string &file);
+
+#ifdef _WIN32
+  /**
+   * The admin panel runs unelevated and pins the host's TLS certificate, so it
+   * must read cacert.pem. The credentials directory is otherwise closed to
+   * users, and the private key beside it stays that way. Applied on every
+   * start so existing installs pick it up.
+   */
+  void allow_users_to_read_cert(const std::string &cert) {
+    auto path = fs::path(cert).wstring();
+    PACL old_dacl = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    if (GetNamedSecurityInfoW(path.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, &old_dacl, nullptr, &sd) != ERROR_SUCCESS) {
+      return;
+    }
+    BYTE sid_buf[SECURITY_MAX_SID_SIZE];
+    DWORD sid_size = sizeof(sid_buf);
+    if (CreateWellKnownSid(WinBuiltinUsersSid, nullptr, sid_buf, &sid_size)) {
+      EXPLICIT_ACCESSW ea {};
+      ea.grfAccessPermissions = GENERIC_READ;
+      ea.grfAccessMode = GRANT_ACCESS;
+      ea.grfInheritance = NO_INHERITANCE;
+      ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+      ea.Trustee.TrusteeType = TRUSTEE_IS_WELL_KNOWN_GROUP;
+      ea.Trustee.ptstrName = reinterpret_cast<LPWSTR>(sid_buf);
+      PACL new_dacl = nullptr;
+      if (SetEntriesInAclW(1, &ea, old_dacl, &new_dacl) == ERROR_SUCCESS) {
+        auto status = SetNamedSecurityInfoW(path.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr, new_dacl, nullptr);
+        if (status != ERROR_SUCCESS) {
+          BOOST_LOG(warning) << "Unable to grant users read access to ["sv << cert << "]: error "sv << status;
+        }
+        LocalFree(new_dacl);
+      }
+    }
+    LocalFree(sd);
+  }
+#endif
 
   std::string unique_id;
   uuid_util::uuid_t uuid;
@@ -60,6 +104,9 @@ namespace http {
         create_creds(config::nvhttp.pkey, config::nvhttp.cert)) {
       return -1;
     }
+#ifdef _WIN32
+    allow_users_to_read_cert(config::nvhttp.cert);
+#endif
     if (!user_creds_exist(config::sunshine.credentials_file)) {
       BOOST_LOG(info) << "Open the Web UI to set your new username and password and getting started";
     } else if (reload_user_creds(config::sunshine.credentials_file)) {
