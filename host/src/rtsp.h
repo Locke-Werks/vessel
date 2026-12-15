@@ -12,6 +12,7 @@
 // local includes
 #include "crypto.h"
 #include "thread_safe.h"
+#include "video_encoder_overrides.h"
 
 #ifdef _WIN32
   #include <windows.h>
@@ -52,6 +53,9 @@ namespace rtsp_stream {
     bool enable_sops;
     bool virtual_display;
     uint32_t scale_factor;
+
+    // Parsed and validated vs_* launch parameters; applied to this session's encoder only.
+    video::encoder_overrides_t encoder_overrides;
 
     std::optional<crypto::cipher::gcm_t> rtsp_cipher;
     std::string rtsp_url_scheme;

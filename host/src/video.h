@@ -9,6 +9,7 @@
 #include "platform/common.h"
 #include "thread_safe.h"
 #include "video_colorspace.h"
+#include "video_encoder_overrides.h"
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -48,6 +49,9 @@ namespace video {
 
     int encodingFramerate; // Requested display framerate
     bool input_only;
+
+    // Client-requested per-session encoder settings (vs_* on /launch); empty when none were sent or allowed.
+    encoder_overrides_t overrides {};
   };
 
   platf::mem_type_e map_base_dev_type(AVHWDeviceType type);

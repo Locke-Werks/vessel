@@ -464,6 +464,21 @@ namespace nvhttp {
     launch_session->virtual_display = util::from_view(get_arg(args, "virtualDisplay", "0")) || named_cert_p->always_use_virtual_display;
     launch_session->scale_factor = util::from_view(get_arg(args, "scaleFactor", "100"));
 
+    if (config::video.allow_client_encoder_overrides) {
+      launch_session->encoder_overrides = video::parse_encoder_overrides([&args](std::string_view key) -> std::optional<std::string> {
+        auto it = args.find(std::string(key));
+        if (it == std::end(args)) {
+          return std::nullopt;
+        }
+        return it->second;
+      });
+      if (!launch_session->encoder_overrides.empty()) {
+        BOOST_LOG(info) << "Client ["sv << named_cert_p->name << "] requested encoder overrides: "sv << launch_session->encoder_overrides.describe();
+      }
+    } else if (std::any_of(std::begin(args), std::end(args), [](const auto &kv) { return kv.first.starts_with("vs_"); })) {
+      BOOST_LOG(info) << "Ignoring client encoder overrides: allow_client_encoder_overrides is disabled"sv;
+    }
+
     launch_session->client_do_cmds = named_cert_p->do_cmds;
     launch_session->client_undo_cmds = named_cert_p->undo_cmds;
 
@@ -949,6 +964,11 @@ namespace nvhttp {
     tree.put("root.HttpsPort", net::map_port(PORT_HTTPS));
     tree.put("root.ExternalPort", net::map_port(PORT_HTTP));
     tree.put("root.MaxLumaPixelsHEVC", video::active_hevc_mode > 1 ? "1869449984" : "0");
+
+    // Omitted rather than 0 when disabled, so a client that only checks for presence also hides its UI.
+    if (config::video.allow_client_encoder_overrides) {
+      tree.put("root.VesselEncoderOptions", 1);
+    }
 
     // Only include the MAC address for requests sent from paired clients over HTTPS.
     // For HTTP requests, use a placeholder MAC address that Moonlight knows to ignore.
