@@ -1533,19 +1533,30 @@ namespace config {
       // same DACL; this covers hosts set up without it. A protected child such
       // as credentials keeps its own DACL.
       {
-        PSECURITY_DESCRIPTOR sd = nullptr;
-        if (ConvertStringSecurityDescriptorToSecurityDescriptorW(L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)", SDDL_REVISION_1, &sd, nullptr)) {
+        auto restrict_dir = [](const fs::path &path, const wchar_t *sddl) {
+          PSECURITY_DESCRIPTOR sd = nullptr;
+          if (!ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, SDDL_REVISION_1, &sd, nullptr)) {
+            return;
+          }
           BOOL present = FALSE, defaulted = FALSE;
           PACL dacl = nullptr;
           if (GetSecurityDescriptorDacl(sd, &present, &dacl, &defaulted) && present) {
-            auto dir = platf::appdata().wstring();
+            auto dir = path.wstring();
             auto status = SetNamedSecurityInfoW(dir.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION | PROTECTED_DACL_SECURITY_INFORMATION, nullptr, nullptr, dacl, nullptr);
             if (status != ERROR_SUCCESS) {
-              BOOST_LOG(warning) << "config: unable to restrict access to "sv << platf::appdata().string() << ": error "sv << status;
+              BOOST_LOG(warning) << "config: unable to restrict access to "sv << path.string() << ": error "sv << status;
             }
           }
           LocalFree(sd);
-        }
+        };
+        restrict_dir(platf::appdata(), L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;0x1200a9;;;BU)");
+        // The private key lives in credentials. Users may list the directory
+        // but inherit nothing from it; the public certificate gets its own
+        // read grant when the HTTP layer starts.
+        auto creds = platf::appdata() / "credentials";
+        std::error_code ec;
+        fs::create_directories(creds, ec);
+        restrict_dir(creds, L"D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;;FR;;;BU)");
       }
 #endif
 
