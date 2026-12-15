@@ -2,13 +2,13 @@
 
 ## Layout (Workstream D)
 
-- `VesselCore/`: Swift package. `CMoonlight` compiles the vendored `third_party/moonlight-common-c` submodule (with enet and nanors) plus a small OpenSSL/libopus shim; `VesselCore` is the Swift API: `HostDiscovery` (mDNS `_nvstream._tcp`), `HostClient` (serverinfo, pairing via upstream `LiNextPairingStep`, app list, launch, cancel; mTLS with a Keychain-stored identity and a Keychain-pinned host certificate), `StreamSession` (LiStartConnection with video, audio and connection callbacks bridged to Swift), `SampleBufferBuilder`, `OpusAudioPlayer`, `KeyMap`.
+- `VesselCore/`: Swift package. `CMoonlight` compiles the vendored `third_party/moonlight-common-c` submodule (with enet and nanors) plus a small OpenSSL/libopus shim; `VesselCore` is the Swift API: `HostDiscovery` (mDNS `_nvstream._tcp`), `HostClient` (serverinfo, pairing via upstream `LiNextPairingStep`, app list, launch, cancel; mTLS with a Keychain-stored identity and a Keychain-pinned host certificate), `StreamSession` (LiStartConnection with video, audio and connection callbacks bridged to Swift), `SampleBufferBuilder`, `OpusAudioPlayer`, `KeyMap`, `CameraForwarder` (camera and microphone to the host over TelePresence, through the Rust `VesselCamera-rs` static library).
 - `Vessel-macOS/`: native SwiftUI client. No Moonlight UI or code beyond the vendored protocol library.
 - `Vessel-iOS/`: the earlier skeleton; links VesselKit only for now.
 - `VesselKit/`: Vocal Cord, Quill, Spectrum.
 - `project.yml`: `xcodegen generate` produces `Vessel.xcodeproj` with both app targets.
 
-Build on a Mac: `brew install openssl@3 opus xcodegen`, `git submodule update --init --recursive`, then `xcodegen generate && xcodebuild -scheme Vessel-macOS build`. OpenSSL and libopus are linked from `/opt/homebrew` and are not embedded in the app bundle, so the build runs only on a Mac with those formulae installed. A prebuilt xcframework replaces them before iOS work or distribution.
+Build on a Mac: `brew install openssl@3 opus xcodegen`, a Rust toolchain from rustup, `git submodule update --init --recursive`, `sh VesselCore/VesselCamera-rs/build-universal.sh`, then `xcodegen generate && xcodebuild -scheme Vessel-macOS build`. The cargo step builds `libvessel_camera.a`, the TelePresence sender behind camera forwarding (`docs/PROTOCOL.md` section 3); SwiftPM cannot run cargo, so it has to come first and again after any change under `VesselCamera-rs/`. OpenSSL and libopus are linked from `/opt/homebrew` and are not embedded in the app bundle, so the build runs only on a Mac with those formulae installed. A prebuilt xcframework replaces them before iOS work or distribution.
 
 Submodule clones: `git clone --recurse-submodules`, or `git submodule update --init --recursive` after a plain clone.
 

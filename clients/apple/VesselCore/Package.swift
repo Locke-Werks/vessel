@@ -3,6 +3,7 @@
 // Copyright (C) 2026 Locke Werks
 // GPLv3, see LICENSE
 
+import Foundation
 import PackageDescription
 
 // OpenSSL and libopus come from Homebrew for now (`brew install openssl@3 opus`).
@@ -22,6 +23,12 @@ let externalLinkFlags = [
     "-lopus",
 ]
 
+// The camera sender is Rust (VesselCamera-rs, a thin C ABI over TelePresence's
+// tp-proto). SwiftPM cannot run cargo, so VesselCamera-rs/build-universal.sh
+// has to have produced the static library before this package builds.
+let packageDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
+let cameraLibDir = "\(packageDir)/VesselCamera-rs/target/universal"
+
 let package = Package(
     name: "VesselCore",
     platforms: [
@@ -38,6 +45,12 @@ let package = Package(
         .target(
             name: "CMoonlight",
             path: "third_party",
+            // Compiled through shim/vessel_sdp_*.c instead, which wrap one
+            // entry point each to carry Vessel's SDP attributes.
+            exclude: [
+                "moonlight-common-c/src/SdpGenerator.c",
+                "moonlight-common-c/src/VideoFormats.c",
+            ],
             sources: [
                 "moonlight-common-c/src",
                 "moonlight-common-c/enet/callbacks.c",
@@ -77,14 +90,21 @@ let package = Package(
                 .unsafeFlags(externalLinkFlags),
             ]
         ),
+        .systemLibrary(
+            name: "CVesselCamera",
+            path: "VesselCamera-rs/include"
+        ),
         .target(
             name: "VesselCore",
-            dependencies: ["CMoonlight"],
-            path: "Sources/VesselCore"
+            dependencies: ["CMoonlight", "CVesselCamera"],
+            path: "Sources/VesselCore",
+            linkerSettings: [
+                .unsafeFlags(["-L\(cameraLibDir)"]),
+            ]
         ),
         .testTarget(
             name: "VesselCoreTests",
-            dependencies: ["VesselCore"],
+            dependencies: ["VesselCore", "CMoonlight"],
             path: "Tests/VesselCoreTests"
         ),
     ],

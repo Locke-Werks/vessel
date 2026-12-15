@@ -1,0 +1,5 @@
+module CVesselCamera {
+    header "vessel_camera.h"
+    link "vessel_camera"
+    export *
+}

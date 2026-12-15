@@ -26,6 +26,10 @@
     <string>$(MACOSX_DEPLOYMENT_TARGET)</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Vessel finds and connects to Vessel hosts on your local network.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Vessel sends your camera to the host, where it appears as a webcam.</string>
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Vessel sends your microphone to the host, where it appears as a microphone.</string>
     <key>NSBonjourServices</key>
     <array>
         <string>_nvstream._tcp</string>

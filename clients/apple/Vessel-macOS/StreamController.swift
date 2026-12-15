@@ -57,6 +57,18 @@ final class StreamController: ObservableObject {
     private let info: ServerInfo
     @Published var stage = "Connecting"
     @Published var poorConnection = false
+    /// Camera and microphone forwarding to the host (docs/PROTOCOL.md section
+    /// 3). The camera defaults on; either can be switched mid-session.
+    @Published var cameraOn = UserDefaults.standard.object(forKey: "forwardCamera") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(cameraOn, forKey: "forwardCamera"); applyDevices() }
+    }
+    @Published var micOn = UserDefaults.standard.object(forKey: "forwardMicrophone") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(micOn, forKey: "forwardMicrophone"); applyDevices() }
+    }
+    /// Nil when the host did not offer camera forwarding.
+    @Published var cameraState: CameraForwarder.State?
+    private let camera = CameraForwarder()
+    private let client: HostClient
     var onEnd: (() -> Void)?
 
     init(client: HostClient, app: HostApp, info: ServerInfo) {
@@ -75,6 +87,13 @@ final class StreamController: ObservableObject {
         session = StreamSession(client: client, config: cfg)
         self.app = app
         self.info = info
+        self.client = client
+        camera.onStateChange = { [weak self] st in
+            Task { @MainActor in
+                guard let self, self.cameraState != nil else { return }
+                self.cameraState = st
+            }
+        }
         session.video = video
         session.audio = audio
         session.onEvent = { [weak self] e in
@@ -99,17 +118,52 @@ final class StreamController: ObservableObject {
     }
 
     func stop() {
-        let s = session
-        Task.detached { s.stop() }
+        let s = session, cam = camera
+        cameraState = nil
+        Task.detached {
+            cam.stop()
+            s.stop()
+        }
         onEnd?()
+    }
+
+    /// Starts forwarding once the stream is up, and only if the host's
+    /// DESCRIBE advertised the capability and a port.
+    private func startCamera() {
+        guard let offer = HostCameraOffer.current(), let der = client.pinnedCertificateDER else { return }
+        cameraState = .connecting
+        let cam = camera, client = client, wantCam = cameraOn, wantMic = micOn
+        // Host.current() can block on a DNS lookup; the name is display only.
+        let name = "Vessel for Mac"
+        Task {
+            // The system prompts appear here, the first time only.
+            let granted = await CameraForwarder.requestAccess(camera: wantCam, microphone: wantMic)
+            cam.start(host: client.host.address, offer: offer, identity: client.identity, hostCertificateDER: der,
+                      name: name, camera: granted.camera, microphone: granted.microphone)
+        }
+    }
+
+    private func applyDevices() {
+        guard cameraState != nil else { return }
+        let cam = camera, wantCam = cameraOn, wantMic = micOn
+        Task {
+            let granted = await CameraForwarder.requestAccess(camera: wantCam, microphone: wantMic)
+            cam.setDevices(camera: granted.camera, microphone: granted.microphone)
+        }
     }
 
     private func handle(_ e: StreamEvent) {
         switch e {
         case let .stageStarting(name): stage = name
         case let .stageFailed(name, code): stage = "\(name) failed (\(code))"
-        case .started: stage = ""
-        case .terminated: onEnd?()
+        case .started:
+            stage = ""
+            startCamera()
+        case .terminated:
+            let cam = camera
+            cameraState = nil
+            Task.detached { cam.stop() }
+            onEnd?()
         case let .statusPoor(p): poorConnection = p
         case .hdr: break
         }
