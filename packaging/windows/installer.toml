@@ -1,0 +1,189 @@
+# Forge installer for the Vessel host. Built by packaging/windows/build-installer.ps1
+# (locally) and .github/workflows/host-release.yml (on v* tags), both of which
+# stamp the real version over the placeholder below into a generated copy.
+#
+# Needs lwforge v0.4.1: pre_install hooks, options and when are all post-v0.3.
+#
+# The payload mirrors `cmake --install host/build`, plus admin\ (the Qt panel),
+# drivers\sudovda (from the pinned Apollo release) and tools\vessel-setup.exe,
+# which is the one binary every hook runs. The payload never contains config\:
+# that directory belongs to the machine, survives upgrades and uninstalls, and
+# vessel.exe writes its own defaults into it on first start.
+
+[product]
+name         = "Vessel"
+version      = "0.0.0"
+publisher    = "Locke Werks"
+description  = "Self-hosted remote desktop host."
+copyright    = "Copyright (c) 2026 Locke Werks"
+url          = "https://github.com/Locke-Werks/vessel"
+icon         = "..\\..\\assets\\vessel.ico"
+# Stable across versions: upgrade detection and the single-instance mutex key
+# off it.
+upgrade_code = "e8da1a24-4f43-4604-9d78-f81f8858c42a"
+aumid        = "LockeWerks.Vessel"
+
+[install]
+scope     = "machine"
+dir       = "{ProgramFiles}\\Vessel"
+elevation = "required"
+
+[ui]
+license_text = """
+Vessel is free software: you can redistribute it and/or modify it under the
+terms of the GNU General Public License as published by the Free Software
+Foundation, version 3.
+
+Vessel is distributed in the hope that it will be useful, but WITHOUT ANY
+WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A
+PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+The full license text is installed as LICENSE and published at
+https://www.gnu.org/licenses/gpl-3.0.html.
+
+Vessel includes the SudoVDA virtual display driver by SudoMaker and nefconc by
+Nefarius Software Solutions, redistributed as shipped with Apollo.
+"""
+
+[[options]]
+id      = "start_at_boot"
+label   = "Start Vessel when Windows starts"
+detail  = "Sets VesselService to automatic start. Off leaves it on manual start."
+default = true
+
+[[options]]
+id      = "camera"
+label   = "Install the Vessel Camera"
+detail  = "Registers a virtual webcam that shows the camera a client forwards."
+default = true
+
+[[options]]
+id      = "virtual_display"
+label   = "Install the SudoVDA virtual display driver"
+detail  = "Lets a client stream at its own resolution. Skipped when SudoVDA is already installed."
+default = true
+
+[[options]]
+id      = "firewall"
+label   = "Allow Vessel through Windows Firewall"
+detail  = "Adds inbound TCP and UDP rules for vessel.exe."
+default = true
+
+[[preflight]]
+type = "os_build"
+min  = 22000
+fail = "Windows 11 is required."
+
+[[preflight]]
+type = "free_disk_space"
+bytes = 600000000
+fail = "At least 600 MB of free space is required."
+
+# Stops VesselService, any process running out of the install directory, and
+# FrameServer when the camera DLL is present, so the payload can be replaced.
+# The binary is statically linked against the OS only, per the pre_install
+# rule. Runs on a fresh install too, where it finds nothing and exits 0.
+[[hooks.pre_install]]
+id          = "stop_running"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["stop"]
+sha256      = "auto"
+timeout_ms  = 120000
+vital       = false
+
+[[hooks.post_extract]]
+id          = "config_dir"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["config"]
+sha256      = "auto"
+timeout_ms  = 60000
+vital       = true
+
+[[hooks.post_extract]]
+id          = "firewall"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["firewall", "add"]
+when        = "firewall"
+sha256      = "auto"
+timeout_ms  = 60000
+
+[[hooks.post_extract]]
+id          = "sudovda"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["sudovda", "install"]
+when        = "virtual_display"
+sha256      = "auto"
+timeout_ms  = 180000
+
+[[hooks.post_extract]]
+id          = "camera"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["camera", "register"]
+when        = "camera"
+sha256      = "auto"
+timeout_ms  = 120000
+
+# vessel-svc.exe is the session launcher: it runs as LocalSystem and starts
+# vessel.exe in the active console session. Two declarations because start
+# type is not tokenisable; exactly one fires.
+[[services]]
+name         = "VesselService"
+display_name = "Vessel Service"
+description  = "Vessel is a self-hosted remote desktop host."
+binary       = "{InstallDir}\\tools\\vessel-svc.exe"
+start        = "auto"
+start_now    = true
+when         = "start_at_boot"
+
+[[services]]
+name         = "VesselService"
+display_name = "Vessel Service"
+description  = "Vessel is a self-hosted remote desktop host."
+binary       = "{InstallDir}\\tools\\vessel-svc.exe"
+start        = "demand"
+start_now    = true
+when         = "!start_at_boot"
+
+[[actions]]
+type   = "shortcut"
+target = "{InstallDir}\\admin\\vessel-admin.exe"
+name   = "Vessel"
+
+[[actions]]
+type = "arp"
+
+[[hooks.pre_uninstall]]
+id          = "stop_running"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["stop"]
+sha256      = "auto"
+timeout_ms  = 120000
+
+[[hooks.pre_uninstall]]
+id          = "camera"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["camera", "remove"]
+when        = "camera"
+sha256      = "auto"
+timeout_ms  = 120000
+
+[[hooks.pre_uninstall]]
+id          = "firewall"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["firewall", "remove"]
+when        = "firewall"
+sha256      = "auto"
+timeout_ms  = 60000
+
+# SudoVDA is deliberately not removed: the device is shared with Apollo and
+# anything else built on it, and the hardware id cannot tell whose it is.
+# config\ is left in place, as the NSIS installer's default answer did.
+
+# Forge deletes only the services this install created. A VesselService
+# registered earlier, by scripts/vessel-guarded-swap.ps1, is caught here.
+[[hooks.post_uninstall]]
+id          = "service"
+run         = "payload:tools\\vessel-setup.exe"
+args        = ["service", "remove"]
+sha256      = "auto"
+timeout_ms  = 120000

@@ -21,10 +21,22 @@ if(EXISTS "${_vswhere}")
                     -property installationPath
             OUTPUT_VARIABLE _vs_install
             OUTPUT_STRIP_TRAILING_WHITESPACE)
+    execute_process(
+            COMMAND "${_vswhere}" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64
+                    -property installationVersion
+            OUTPUT_VARIABLE _vs_version
+            OUTPUT_STRIP_TRAILING_WHITESPACE)
 endif()
 if(NOT _vs_install)
     message(WARNING "Vessel Camera: no Visual Studio C++ toolset found; drivers/vcam is not built or installed")
     return()
+endif()
+# The generator names the release, so it has to follow whichever Visual Studio
+# vswhere found: GitHub's windows-latest moved from 2022 to 2026.
+if(_vs_version MATCHES "^18\\.")
+    set(_vs_generator "Visual Studio 18 2026")
+else()
+    set(_vs_generator "Visual Studio 17 2022")
 endif()
 
 set(VESSEL_CAMERA_SOURCE_DIR "${CMAKE_SOURCE_DIR}/../drivers/vcam")
@@ -42,7 +54,7 @@ add_custom_command(
         OUTPUT ${VESSEL_CAMERA_OUTPUTS}
         COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CXX
                 "${CMAKE_COMMAND}" -S "${VESSEL_CAMERA_SOURCE_DIR}" -B "${VESSEL_CAMERA_BINARY_DIR}"
-                -G "Visual Studio 17 2022" -A x64
+                -G "${_vs_generator}" -A x64
         COMMAND "${CMAKE_COMMAND}" --build "${VESSEL_CAMERA_BINARY_DIR}" --config Release
         DEPENDS ${_vcam_sources} "${VESSEL_CAMERA_SOURCE_DIR}/CMakeLists.txt"
         COMMENT "Building Vessel Camera (MSVC)"
@@ -51,4 +63,4 @@ add_custom_command(
 add_custom_target(vessel_camera ALL DEPENDS ${VESSEL_CAMERA_OUTPUTS})
 
 install(FILES ${VESSEL_CAMERA_OUTPUTS} DESTINATION "drivers/vcam" COMPONENT vessel_camera)
-message(STATUS "Vessel Camera: building with ${_vs_install}")
+message(STATUS "Vessel Camera: building with ${_vs_install} (${_vs_generator})")

@@ -81,3 +81,5 @@ host/third-party/
 
 # Apple client: static deps built by clients/apple/scripts/build-deps.sh
 clients/apple/VesselCore/deps/
+packaging/windows/build/
+packaging/windows/installer.generated.toml
