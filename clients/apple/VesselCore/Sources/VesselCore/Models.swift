@@ -34,11 +34,15 @@ public struct ServerInfo: Equatable, Sendable {
     public var state: String = ""
     public var mac: String = ""
     public var maxLumaPixelsHEVC: Int = 0
+    /// The host accepts the `vs_*` encoder overrides on /launch and /resume.
+    public var vesselEncoderOptions = false
 
     public init() {}
 
     public var supportsHEVC: Bool { serverCodecModeSupport & 0x0000_0100 != 0 }
     public var supportsHEVCMain10: Bool { serverCodecModeSupport & 0x0000_0200 != 0 }
+    public var supportsAV1: Bool { serverCodecModeSupport & 0x0001_0000 != 0 }
+    public var supportsAV1Main10: Bool { serverCodecModeSupport & 0x0002_0000 != 0 }
     public var isBusy: Bool { state.hasSuffix("_SERVER_BUSY") }
 
     public static func parse(_ data: Data) throws -> ServerInfo {
@@ -56,6 +60,7 @@ public struct ServerInfo: Equatable, Sendable {
         info.state = fields["state"] ?? ""
         info.mac = fields["mac"] ?? ""
         info.maxLumaPixelsHEVC = Int(fields["MaxLumaPixelsHEVC"] ?? "") ?? 0
+        info.vesselEncoderOptions = fields["VesselEncoderOptions"] == "1"
         return info
     }
 }

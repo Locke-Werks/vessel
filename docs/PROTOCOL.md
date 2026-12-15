@@ -73,3 +73,26 @@ The 8-byte `timestamp` in every media datagram header (upstream `docs/protocol.m
 The host keeps a playout clock. For each picture it hands to the camera it measures `dv = host_now - timestamp`, and for each audio packet on arrival `da = host_now - timestamp`. The unknown sender-to-host clock offset is identical in both and cancels. An audio packet with timestamp `ts` is played so it is heard at host time `ts + base`, where `base` follows a smoothed `dv` (audio lands beside the picture captured at the same instant) but never drops below the recent peak of `da` plus a 20 ms jitter margin, and adds at most 500 ms over that floor. `base` moves only when its target drifts by more than 15 ms. With no picture presented for 2 s, audio falls back to `da` peak plus margin. Audio more than 60 ms past its slot is dropped. Implementation: `host/src/telepresence/av_sync.cpp`, tests in `host/tests/unit/test_av_sync.cpp`.
 
 A sender that stamps the two streams from different clocks gets audio offset from video by the difference, in either direction, and the host cannot detect it.
+
+## 4. Encoder overrides
+
+A host that accepts per-session encoder overrides reports it in `/serverinfo`:
+
+```
+<VesselEncoderOptions>1</VesselEncoderOptions>
+```
+
+A client sends overrides only to such a host, as extra query parameters on `/launch` and `/resume`, after the upstream parameters. Every key is optional. An absent key means "host default", and a client with nothing to override sends none of them, so the request is then identical to upstream.
+
+| Key | Values | Meaning |
+|---|---|---|
+| `vs_rc` | `cbr`, `vbr` | Rate control mode |
+| `vs_preset` | `1`..`7` | Encoder preset, 1 fastest, 7 best quality |
+| `vs_gop` | frames, `0` = infinite | Keyframe interval |
+| `vs_twopass` | `off`, `quarter`, `full` | Two-pass mode |
+| `vs_aq` | `0`, `1` | Adaptive quantization |
+| `vs_vbv` | `50`..`400` | VBV buffer, percent of the average frame size |
+| `vs_slices` | `1`..`4` | Slices per frame |
+| `vs_minqp` | `0`..`51`, `0` = unset | Minimum QP |
+
+Clients clamp numeric values to these ranges before sending and percent-encode keys and values. The macOS client builds them in `clients/apple/VesselCore/Sources/VesselCore/StreamSettings.swift` (`EncoderOverrides`), tests in `StreamSettingsTests.swift`.

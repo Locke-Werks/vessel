@@ -90,12 +90,14 @@ public final class HostClient: NSObject, URLSessionDelegate, @unchecked Sendable
         public var surroundAudioInfo: Int
         public var riKey: Data
         public var riKeyId: Int32
+        /// Already encoded, each pair prefixed with `&` (EncoderOverrides.queryString).
+        public var extraQuery: String
 
         public init(appId: Int, width: Int, height: Int, fps: Int, hdr: Bool,
-                    surroundAudioInfo: Int, riKey: Data, riKeyId: Int32) {
+                    surroundAudioInfo: Int, riKey: Data, riKeyId: Int32, extraQuery: String = "") {
             self.appId = appId; self.width = width; self.height = height; self.fps = fps
             self.hdr = hdr; self.surroundAudioInfo = surroundAudioInfo
-            self.riKey = riKey; self.riKeyId = riKeyId
+            self.riKey = riKey; self.riKeyId = riKeyId; self.extraQuery = extraQuery
         }
     }
 
@@ -103,20 +105,27 @@ public final class HostClient: NSObject, URLSessionDelegate, @unchecked Sendable
     /// RTSP session URL the host hands back for LiStartConnection.
     public func launch(_ r: LaunchRequest, resume: Bool) async throws -> String? {
         try requirePinned()
-        let keyHex = r.riKey.map { String(format: "%02x", $0) }.joined()
-        var q = baseQuery()
-        if !resume { q += "&appid=\(r.appId)" }
-        q += "&mode=\(r.width)x\(r.height)x\(r.fps)&additionalStates=1&sops=0"
-        q += "&rikey=\(keyHex)&rikeyid=\(r.riKeyId)"
-        q += "&localAudioPlayMode=0&surroundAudioInfo=\(r.surroundAudioInfo)&remoteControllersBitmap=0&gcmap=0"
-        if r.hdr { q += "&hdrMode=1&clientHdrCapVersion=0&clientHdrCapSupportedFlagsInUint32=0&clientHdrCapMetaDataId=NV_STATIC_METADATA_TYPE_1&clientHdrCapDisplayData=0x0x0x0x0x0x0x0x0x0x0" }
-        q += String(cString: LiGetLaunchUrlQueryParameters())
+        let q = baseQuery() + Self.launchQuery(r, resume: resume)
+            + String(cString: LiGetLaunchUrlQueryParameters()) + r.extraQuery
         let data = try await send(https: true, path: resume ? "/resume" : "/launch", query: q, timeout: 0)
         let fields = try FlatXML.parse(data)
         if (fields["gamesession"] ?? fields["resume"]) == "0" {
             throw HostError.status(code: 0, message: "host refused launch")
         }
         return fields["sessionUrl0"]
+    }
+
+    /// Everything after the base query on /launch and /resume, except the
+    /// moonlight-common-c parameters and the Vessel extras.
+    static func launchQuery(_ r: LaunchRequest, resume: Bool) -> String {
+        let keyHex = r.riKey.map { String(format: "%02x", $0) }.joined()
+        var q = ""
+        if !resume { q += "&appid=\(r.appId)" }
+        q += "&mode=\(r.width)x\(r.height)x\(r.fps)&additionalStates=1&sops=0"
+        q += "&rikey=\(keyHex)&rikeyid=\(r.riKeyId)"
+        q += "&localAudioPlayMode=0&surroundAudioInfo=\(r.surroundAudioInfo)&remoteControllersBitmap=0&gcmap=0"
+        if r.hdr { q += "&hdrMode=1&clientHdrCapVersion=0&clientHdrCapSupportedFlagsInUint32=0&clientHdrCapMetaDataId=NV_STATIC_METADATA_TYPE_1&clientHdrCapDisplayData=0x0x0x0x0x0x0x0x0x0x0" }
+        return q
     }
 
     public func cancel() async throws {

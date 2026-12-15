@@ -26,11 +26,13 @@ public protocol AudioSink: AnyObject {
 public enum VideoCodec: Sendable, Equatable {
     case h264
     case hevc(tenBit: Bool)
+    case av1(tenBit: Bool)
     case unsupported(Int32)
 
     init(_ raw: Int32) {
         if raw & VIDEO_FORMAT_MASK_H264 != 0 { self = .h264 }
         else if raw & VIDEO_FORMAT_MASK_H265 != 0 { self = .hevc(tenBit: raw & VIDEO_FORMAT_MASK_10BIT != 0) }
+        else if raw & VIDEO_FORMAT_MASK_AV1 != 0 { self = .av1(tenBit: raw & VIDEO_FORMAT_MASK_10BIT != 0) }
         else { self = .unsupported(raw) }
     }
 }
@@ -62,6 +64,14 @@ public struct StreamConfig: Sendable {
     public var bitrateKbps = 40_000
     public var allowHEVC = true
     public var allowHDR = false
+    public var codec: CodecPreference = .auto
+    /// Whether this Mac can decode AV1 in hardware; AV1 is never offered otherwise.
+    public var av1Decodable = false
+    public var fullChroma = true
+    public var fullRange = false
+    public var colorSpace: ColorSpaceChoice = .auto
+    /// Vessel encoder overrides, already encoded, appended to /launch and /resume.
+    public var encoderQuery = ""
     public var stereoOnly = true
     /// Vessel capability bits sent in the RTSP ANNOUNCE (docs/PROTOCOL.md section 2).
     public var vesselFeatureFlags: UInt32 = vesselFeatureCameraForwarding
@@ -104,15 +114,16 @@ public final class StreamSession: @unchecked Sendable {
         var riKeyId: Int32 = 0
         _ = withUnsafeMutableBytes(of: &riKeyId) { SecRandomCopyBytes(kSecRandomDefault, 4, $0.baseAddress!) }
 
-        let hevc = config.allowHEVC && serverInfo.supportsHEVC
-        let hdr = config.allowHDR && hevc && serverInfo.supportsHEVCMain10 && app.hdrSupported
+        let plan = Self.videoFormats(config: config, serverInfo: serverInfo, appHDR: app.hdrSupported)
+        let hdr = plan.hdr
         let audioConfig = Self.audioConfiguration(channels: 2, mask: 0x3)
         let surroundInfo = (0x3 << 16) | 2
 
         let resume = serverInfo.currentGame != 0 && serverInfo.currentGame == app.id
         let sessionURL = try await client.launch(
             .init(appId: app.id, width: config.width, height: config.height, fps: config.fps,
-                  hdr: hdr, surroundAudioInfo: surroundInfo, riKey: riKey, riKeyId: riKeyId),
+                  hdr: hdr, surroundAudioInfo: surroundInfo, riKey: riKey, riKeyId: riKeyId,
+                  extraQuery: config.encoderQuery),
             resume: resume)
 
         var server = SERVER_INFORMATION()
@@ -132,16 +143,10 @@ public final class StreamSession: @unchecked Sendable {
         stream.packetSize = 1392
         stream.streamingRemotely = 2 // STREAM_CFG_AUTO
         stream.audioConfiguration = audioConfig
-        var formats = VIDEO_FORMAT_H264
-        if hevc { formats |= VIDEO_FORMAT_H265 }
-        if hdr { formats |= VIDEO_FORMAT_H265_MAIN10 }
-        // Full-chroma HEVC: 4:2:0 visibly tints thin text and colour edges on a desktop.
-        if hevc { formats |= VIDEO_FORMAT_H265_REXT8_444 }
-        if hevc && hdr { formats |= VIDEO_FORMAT_H265_REXT10_444 }
-        stream.supportedVideoFormats = formats
+        stream.supportedVideoFormats = plan.formats
         stream.clientRefreshRateX100 = Int32(config.fps * 100)
-        stream.colorSpace = hdr ? Int32(COLORSPACE_REC_2020) : Int32(COLORSPACE_REC_709)
-        stream.colorRange = Int32(COLOR_RANGE_LIMITED)
+        stream.colorSpace = Self.colorSpace(config.colorSpace, hdr: hdr)
+        stream.colorRange = Int32(config.fullRange ? COLOR_RANGE_FULL : COLOR_RANGE_LIMITED)
         stream.encryptionFlags = Int32(bitPattern: UInt32(ENCFLG_AUDIO))
         riKey.withUnsafeBytes { src in
             withUnsafeMutableBytes(of: &stream.remoteInputAesKey) { $0.copyMemory(from: src) }
@@ -202,6 +207,41 @@ public final class StreamSession: @unchecked Sendable {
         if rc != 0 {
             StreamSession.active = nil
             throw HostError.transport("LiStartConnection returned \(rc)")
+        }
+    }
+
+    /// The video formats offered to the host. moonlight-common-c picks AV1
+    /// over HEVC over H.264 from whatever both sides support, so a
+    /// preference is expressed by leaving the better codecs out.
+    static func videoFormats(config: StreamConfig, serverInfo: ServerInfo, appHDR: Bool) -> (formats: Int32, hdr: Bool) {
+        let hevc = config.allowHEVC && config.codec != .h264 && serverInfo.supportsHEVC
+        let av1 = config.codec == .av1 && config.av1Decodable && serverInfo.supportsAV1
+        let hdr = config.allowHDR && appHDR
+            && ((hevc && serverInfo.supportsHEVCMain10) || (av1 && serverInfo.supportsAV1Main10))
+        var formats = VIDEO_FORMAT_H264
+        if hevc {
+            formats |= VIDEO_FORMAT_H265
+            if hdr { formats |= VIDEO_FORMAT_H265_MAIN10 }
+            // Full-chroma HEVC: 4:2:0 visibly tints thin text and colour edges on a desktop.
+            if config.fullChroma {
+                formats |= VIDEO_FORMAT_H265_REXT8_444
+                if hdr { formats |= VIDEO_FORMAT_H265_REXT10_444 }
+            }
+        }
+        // AV1 stays 4:2:0: VideoToolbox decodes the Main profile only.
+        if av1 {
+            formats |= VIDEO_FORMAT_AV1_MAIN8
+            if hdr { formats |= VIDEO_FORMAT_AV1_MAIN10 }
+        }
+        return (Int32(formats), hdr)
+    }
+
+    static func colorSpace(_ choice: ColorSpaceChoice, hdr: Bool) -> Int32 {
+        switch choice {
+        case .auto: Int32(hdr ? COLORSPACE_REC_2020 : COLORSPACE_REC_709)
+        case .rec601: Int32(COLORSPACE_REC_601)
+        case .rec709: Int32(COLORSPACE_REC_709)
+        case .rec2020: Int32(COLORSPACE_REC_2020)
         }
     }
 
