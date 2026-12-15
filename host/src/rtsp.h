@@ -36,6 +36,8 @@ namespace rtsp_stream {
 
     std::string device_name;
     std::string unique_id;
+    // PEM of the paired client's certificate; pins the camera forwarding peer.
+    std::string client_cert_pem;
     crypto::PERM perm;
 
     bool input_only;

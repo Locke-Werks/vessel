@@ -1,0 +1,38 @@
+[package]
+name = "vessel-telepresence-ffi"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+description = "C ABI over the TelePresence receiver for the Vessel host"
+
+[lib]
+name = "vessel_telepresence_ffi"
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+# Pinned to a commit rather than a branch so a host build is reproducible.
+# tp-proto's PeerStore trait is the pin seam this crate relies on; no change
+# to TelePresence was needed. To build against a local checkout instead, pass
+# --config 'patch."https://github.com/Locke-Werks/telepresence".tp-proto.path="../../../TelePresence/crates/tp-proto"'.
+tp-proto = { git = "https://github.com/Locke-Werks/telepresence", rev = "0811dd6bcc948cc3fa46817b44a58816810156ad" }
+tp-sink = { git = "https://github.com/Locke-Werks/telepresence", rev = "0811dd6bcc948cc3fa46817b44a58816810156ad" }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+log = "0.4"
+
+[target.'cfg(windows)'.dependencies]
+# Media Foundation's H.264 decoder MFT ships with Windows, so decoding needs
+# no codec library in the host build.
+windows = { version = "0.62", features = [
+    "Win32_Foundation",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[profile.release]
+# The host links this into sunshine.exe and unwinding across the C ABI is
+# undefined, so a panic aborts rather than unwinding into C++ frames.
+panic = "abort"

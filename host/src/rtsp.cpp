@@ -39,6 +39,7 @@ extern "C" {
 #include "rtsp.h"
 #include "stream.h"
 #include "sync.h"
+#include "telepresence/receiver.h"
 #include "video.h"
 
 namespace asio = boost::asio;
@@ -802,7 +803,13 @@ namespace rtsp_stream {
     // Advertise Vessel-specific capabilities. A capability is active for a
     // session only if both ends advertise it (spec: docs/AUDIO_DEMAND_SPEC.md
     // §2). Legacy clients ignore unknown attributes and default to 0.
-    ss << "a=x-vessel-general.featureFlags:" << (uint32_t) stream::VESSEL_FF_HOST_SUPPORTED << std::endl;
+    const int camera_flags = telepresence::host_camera_flags(config::stream.camera_forwarding, telepresence::built_in());
+    ss << "a=x-vessel-general.featureFlags:" << (uint32_t) (stream::VESSEL_FF_HOST_SUPPORTED | camera_flags) << std::endl;
+    if (camera_flags) {
+      // The client needs the camera side-channel port before it negotiates,
+      // because it may connect as soon as SETUP completes.
+      ss << "a=x-vessel-camera.port:" << net::map_port(telepresence::CAMERA_PORT) << std::endl;
+    }
 
     // Always request new control stream encryption if the client supports it
     uint32_t encryption_flags_supported = SS_ENC_CONTROL_V2 | SS_ENC_AUDIO;
@@ -1182,6 +1189,8 @@ namespace rtsp_stream {
       respond(sock, session, &option, 500, "Internal Server Error", req->sequenceNumber, {});
       return;
     }
+
+    telepresence::on_session_start(session.id, config.vesselFeatureFlags, session.client_cert_pem);
 
     respond(sock, session, &option, 200, "OK", req->sequenceNumber, {});
   }

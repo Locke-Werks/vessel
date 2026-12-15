@@ -453,6 +453,7 @@ namespace nvhttp {
 
     launch_session->device_name = named_cert_p->name.empty() ? "VesselDisplay"s : named_cert_p->name;
     launch_session->unique_id = named_cert_p->uuid;
+    launch_session->client_cert_pem = named_cert_p->cert;
     launch_session->perm = named_cert_p->perm;
     launch_session->enable_sops = util::from_view(get_arg(args, "sops", "0"));
     launch_session->surround_info = util::from_view(get_arg(args, "surroundAudioInfo", "196610"));

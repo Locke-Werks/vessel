@@ -199,6 +199,9 @@ namespace config {
     // Video encryption settings for LAN and WAN streams
     int lan_encryption_mode;
     int wan_encryption_mode;
+
+    // Accept a negotiating client's camera and microphone over TelePresence.
+    bool camera_forwarding;
   };
 
   struct nvhttp_t {
