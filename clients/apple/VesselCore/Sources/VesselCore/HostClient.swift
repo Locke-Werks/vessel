@@ -133,6 +133,46 @@ public final class HostClient: NSObject, URLSessionDelegate, @unchecked Sendable
         _ = try await send(https: true, path: "/cancel", query: baseQuery())
     }
 
+    // MARK: - Clipboard
+
+    /// The host's clipboard as text. Empty when it holds no text. The host
+    /// answers only while this client has a stream running and the pairing
+    /// carries the clipboard-read permission.
+    public func clipboardText() async throws -> String {
+        try requirePinned()
+        let data = try await sendChecked(path: "/actions/clipboard", query: baseQuery() + "&type=text")
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Replaces the host's clipboard with `text`. Same conditions as reading,
+    /// with the clipboard-set permission.
+    public func setClipboardText(_ text: String) async throws {
+        try requirePinned()
+        _ = try await sendChecked(path: "/actions/clipboard", query: baseQuery() + "&type=text",
+                                  body: Data(text.utf8), contentType: "text/plain; charset=utf-8")
+    }
+
+    /// HTTPS request whose status matters: the clipboard endpoints answer
+    /// refusals with an empty body, indistinguishable from an empty clipboard.
+    private func sendChecked(path: String, query: String, body: Data? = nil, contentType: String? = nil) async throws -> Data {
+        var req = URLRequest(url: url(https: true, path: path, query: query))
+        req.timeoutInterval = 5
+        if let body {
+            req.httpMethod = "POST"
+            req.httpBody = body
+            if let contentType { req.setValue(contentType, forHTTPHeaderField: "Content-Type") }
+        }
+        let data: Data, response: URLResponse
+        do {
+            (data, response) = try await session.data(for: req)
+        } catch {
+            throw HostError.transport(error.localizedDescription)
+        }
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200 else { throw HostError.status(code: code, message: "\(path) refused") }
+        return data
+    }
+
     private func requirePinned() throws {
         lock.lock(); defer { lock.unlock() }
         if pinnedDER == nil { throw HostError.notPaired }

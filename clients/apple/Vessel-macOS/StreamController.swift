@@ -98,6 +98,7 @@ final class StreamController: ObservableObject {
     @Published var cameraState: CameraForwarder.State?
     private let camera = CameraForwarder()
     private let client: HostClient
+    private var clipboard: ClipboardSync?
     var onEnd: (() -> Void)?
 
     init(client: HostClient, app: HostApp, info: ServerInfo, settings: StreamSettings) {
@@ -139,6 +140,8 @@ final class StreamController: ObservableObject {
     func stop() {
         let s = session, cam = camera
         cameraState = nil
+        clipboard?.stop()
+        clipboard = nil
         Task.detached {
             cam.stop()
             s.stop()
@@ -278,9 +281,15 @@ final class StreamController: ObservableObject {
         case .started:
             stage = ""
             startCamera()
+            let sync = ClipboardSync(client: client)
+            sync.onUnavailable = { [weak self] in self?.flash($0) }
+            clipboard = sync
+            sync.start()
         case .terminated:
             let cam = camera
             cameraState = nil
+            clipboard?.stop()
+            clipboard = nil
             Task.detached { cam.stop() }
             onEnd?()
         case let .statusPoor(p): poorConnection = p
