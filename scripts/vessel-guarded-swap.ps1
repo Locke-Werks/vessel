@@ -1,41 +1,38 @@
 <#
 .SYNOPSIS
-Swaps the streaming host from Apollo to Vessel and back, reverting unattended unless Vessel comes up healthy.
+Replaces the installed Vessel host with a staged build, restoring the previous build unattended unless the new
+one comes up healthy.
 
 .DESCRIPTION
-The streaming host is usually the only remote path into this machine, so a swap must never depend on the
-stream, or on the session that requested it, staying up. Run the swap through Start-VesselSwap.ps1, which
-launches this script as a detached SYSTEM scheduled task. The other modes are safe to run directly.
+The streaming host is usually the only remote path into this machine, so a deploy must never depend on the
+stream, or on the session that requested it, staying up. Run it through Start-VesselSwap.ps1, which launches
+this script as a detached SYSTEM scheduled task.
 
 Modes:
-  install  Copy a staged Vessel tree to C:\Program Files\Vessel, seed its config (settings, apps, paired
-           clients, credentials) from Apollo, and register VesselService as manual start. Apollo keeps running.
-  swap     Stop Apollo, start Vessel, wait for health. Kept only if healthy; otherwise Apollo is restored.
-  revert   Stop Vessel, start Apollo, Apollo back to automatic start.
-  commit   Make the kept swap survive reboots: Vessel automatic, Apollo manual (left installed for rollback).
+  deploy    Back up the installed tree, copy the staged tree over it, restart VesselService and wait for
+            health. Kept only if healthy; otherwise the backed-up tree is put back and restarted.
+  rollback  Put the tree from the last deploy's backup back and restart VesselService.
 
-Health means: Vessel's own vessel.exe started after the swap, the config port listens, the encoder probe
-found NVENC, and with -RequireStream a client is really streaming (or the keep-flag file exists). Vessel
-reuses Apollo's pairing state, so an existing client such as VoidLink reconnects without re-pairing.
+The live config in ConfigDir (settings, apps, paired clients, credentials) is never copied or replaced, so a
+deploy or rollback keeps every pairing.
+
+Health means: a vessel.exe started after the deploy, the config port listens, the encoder probe found NVENC,
+and with -RequireStream a client has connected to this process (or the keep-flag file exists).
 
 Must stay compatible with Windows PowerShell 5.1: SYSTEM cannot run the Store copy of pwsh.
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('install', 'swap', 'revert', 'commit')]
+    [ValidateSet('deploy', 'rollback')]
     [string]$Mode,
     [string]$StageDir,
     [int]$HealthSeconds = 300,
     [switch]$RequireStream,
-    # Forces the health check to fail, to prove the revert path without a broken build.
+    # Forces the health check to fail, to prove the rollback path without a broken build.
     [switch]$SimulateFailure,
-    [string]$NetAdapter = '10GigE',
-    [string]$ApolloDir = 'C:\Program Files\Apollo',
     [string]$VesselDir = 'C:\Program Files\Vessel',
     [string]$StateDir = 'C:\ProgramData\Vessel\swap',
-    # Where vessel.exe keeps config and state. Builds before it moved there used <VesselDir>\config,
-    # which vessel.exe copies over itself on first start.
     [string]$ConfigDir = 'C:\ProgramData\Vessel\config'
 )
 
@@ -44,7 +41,7 @@ New-Item -ItemType Directory -Force $StateDir | Out-Null
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
 $logFile = Join-Path $StateDir "swap-$stamp-$Mode.log"
 $keepFlag = Join-Path $StateDir 'keep'
-$vesselExe = Join-Path $VesselDir 'vessel.exe'
+$backupDir = Join-Path $StateDir 'previous'
 $vesselLog = Join-Path $ConfigDir 'vessel.log'
 
 function Write-Log([string]$msg) {
@@ -53,29 +50,58 @@ function Write-Log([string]$msg) {
     Write-Host $line
 }
 
-# Apollo runs sunshine.exe and Vessel runs vessel.exe, but a Vessel install from before the rename also ran
-# sunshine.exe, so both names are matched and processes are told apart by path.
-function Get-HostProcess([string]$dir) {
-    Get-CimInstance Win32_Process -Filter "Name = 'sunshine.exe' OR Name = 'vessel.exe'" |
-        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($dir, [StringComparison]::OrdinalIgnoreCase) }
+function Get-HostProcess {
+    Get-CimInstance Win32_Process -Filter "Name = 'vessel.exe'" |
+        Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith($VesselDir, [StringComparison]::OrdinalIgnoreCase) }
 }
 
-function Stop-HostService([string]$service, [string]$dir) {
-    Write-Log "stopping $service"
-    Stop-Service $service -Force -ErrorAction SilentlyContinue
+function Stop-Vessel {
+    Write-Log 'stopping VesselService'
+    Stop-Service VesselService -Force -ErrorAction SilentlyContinue
     $deadline = (Get-Date).AddSeconds(45)
-    while ((Get-HostProcess $dir) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
-    $left = Get-HostProcess $dir
+    while ((Get-HostProcess) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    $left = Get-HostProcess
     if ($left) {
-        Write-Log "host process under $dir still running after 45 s; terminating it"
+        Write-Log 'vessel.exe still running after 45 s; terminating it'
         $left | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
         Start-Sleep -Seconds 2
     }
+    # The Windows camera service loads the virtual camera DLL out of the install tree and holds it for as
+    # long as it runs; robocopy would otherwise retry that one locked file indefinitely.
+    foreach ($svc in 'FrameServerMonitor', 'FrameServer') {
+        Stop-Service $svc -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Copy-Tree([string]$from, [string]$to) {
+    # /XD config: binaries and assets only, never config. /R /W: a file that stays locked fails the copy
+    # in seconds instead of robocopy's default of a million 30 s retries.
+    robocopy $from $to /MIR /XD config .lw /R:3 /W:2 /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw "robocopy $from -> $to failed ($LASTEXITCODE)" }
+}
+
+function Register-Camera {
+    $reg = Join-Path $VesselDir 'drivers\vcam\vessel-camera-register.exe'
+    if (Test-Path $reg) {
+        & $reg *>> $logFile
+        Write-Log "camera register exit $LASTEXITCODE"
+    }
+}
+
+function Start-Vessel {
+    $bin = '"' + (Join-Path $VesselDir 'tools\vessel-svc.exe') + '"'
+    if (-not (Get-Service VesselService -ErrorAction SilentlyContinue)) {
+        New-Service -Name VesselService -DisplayName 'Vessel Service' -BinaryPathName $bin -StartupType Automatic | Out-Null
+        Write-Log 'registered VesselService'
+    }
+    Set-Service VesselService -StartupType Automatic
+    Write-Log 'starting VesselService'
+    Start-Service VesselService
 }
 
 function Test-VesselHealthy([datetime]$since) {
     if ($SimulateFailure) { return 'simulated failure' }
-    $p = Get-HostProcess $VesselDir | Select-Object -First 1
+    $p = Get-HostProcess | Select-Object -First 1
     if (-not $p) { return 'vessel.exe not running' }
     if ($p.CreationDate -lt $since) { return 'vessel.exe not restarted yet' }
     if (-not (Get-NetTCPConnection -LocalPort 47990 -State Listen -ErrorAction SilentlyContinue)) {
@@ -87,17 +113,11 @@ function Test-VesselHealthy([datetime]$since) {
     return $null
 }
 
-function Test-StreamFlowing {
-    # Windows does not count the host's UDP sends per process, so watch the LAN adapter instead:
-    # 10 s above 1 MB/s with the video port owned by Vessel means a client is really streaming.
-    $p = Get-HostProcess $VesselDir | Select-Object -First 1
-    if (-not $p) { return $false }
-    $video = Get-NetUDPEndpoint -OwningProcess $p.ProcessId -ErrorAction SilentlyContinue | Where-Object { $_.LocalPort -eq 47998 }
-    if (-not $video) { return $false }
-    $a = (Get-NetAdapterStatistics -Name $NetAdapter).SentBytes
-    Start-Sleep -Seconds 10
-    $b = (Get-NetAdapterStatistics -Name $NetAdapter).SentBytes
-    return (($b - $a) / 10 / 1KB) -gt 1024
+function Test-ClientConnected {
+    # vessel.log starts fresh with each process, so a connect line in it belongs to the new build. Adapter
+    # throughput was tried first and misses a connected client looking at a still desktop.
+    $text = Get-Content -Path $vesselLog -Raw -ErrorAction SilentlyContinue
+    return $text -match 'CLIENT CONNECTED'
 }
 
 function Wait-Healthy([datetime]$since) {
@@ -108,8 +128,8 @@ function Wait-Healthy([datetime]$since) {
         if (-not $why) {
             if (-not $RequireStream) { return $true }
             if (Test-Path $keepFlag) { Write-Log 'keep-flag present'; return $true }
-            if (Test-StreamFlowing) { Write-Log 'client stream is flowing'; return $true }
-            $why = 'waiting for a client stream (connect, or create the keep-flag)'
+            if (Test-ClientConnected) { Write-Log 'a client connected'; return $true }
+            $why = 'waiting for a client to connect (or create the keep-flag)'
         }
         Start-Sleep -Seconds 3
     }
@@ -117,115 +137,51 @@ function Wait-Healthy([datetime]$since) {
     return $false
 }
 
-function Restore-Apollo {
-    Stop-HostService 'VesselService' $VesselDir
-    Set-Service ApolloService -StartupType Automatic
-    Write-Log 'starting ApolloService'
-    Start-Service ApolloService
+function Restore-Previous {
+    if (-not (Test-Path (Join-Path $backupDir 'vessel.exe'))) { throw "no previous build in $backupDir" }
+    Stop-Vessel
+    Copy-Tree $backupDir $VesselDir
+    Write-Log "restored $backupDir to $VesselDir"
+    Register-Camera
+    Start-Vessel
 }
 
 Remove-Item $keepFlag -ErrorAction SilentlyContinue
 Write-Log "mode=$Mode stage=$StageDir requireStream=$RequireStream simulateFailure=$SimulateFailure health=${HealthSeconds}s"
 
 switch ($Mode) {
-    'install' {
+    'deploy' {
         if (-not $StageDir -or -not (Test-Path (Join-Path $StageDir 'vessel.exe'))) { throw "-StageDir has no vessel.exe: $StageDir" }
-        if (Get-HostProcess $VesselDir) { throw 'Vessel is running; revert before reinstalling' }
-        New-Item -ItemType Directory -Force $VesselDir | Out-Null
-        # /XD config: a reinstall replaces binaries and assets but never the live config.
-        robocopy $StageDir $VesselDir /E /XD config /NFL /NDL /NJH /NJS /NP | Out-Null
-        if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
-        Write-Log "copied $StageDir to $VesselDir"
-        # Binaries from before the rename; nothing launches them once the service points at vessel-svc.exe.
-        foreach ($old in 'sunshine.exe', 'tools\sunshinesvc.exe') {
-            $oldPath = Join-Path $VesselDir $old
-            if (Test-Path $oldPath) { Remove-Item $oldPath -Force; Write-Log "removed stale $old" }
+        $hadPrevious = Test-Path (Join-Path $VesselDir 'vessel.exe')
+        if ($hadPrevious) {
+            # Backed up before anything stops, so a failed backup leaves the running host alone.
+            Copy-Tree $VesselDir $backupDir
+            Write-Log "backed up $VesselDir to $backupDir"
         }
-        $vconf = $ConfigDir
-        $legacyConf = Join-Path $VesselDir 'config'
-        if (Test-Path (Join-Path $vconf 'vessel.conf')) {
-            Write-Log "Vessel config exists in $vconf; left untouched"
-        } elseif (Test-Path $legacyConf) {
-            # vessel.exe copies <VesselDir>\config over on first start and leaves the original for a revert.
-            Write-Log "Vessel config found at $legacyConf; vessel.exe copies it to $vconf on first start"
-        } else {
-            New-Item -ItemType Directory -Force $vconf | Out-Null
-            # ProgramData lets every user create files in subfolders; match what Program Files gave the
-            # old location instead: Administrators and SYSTEM full, Users read.
-            & icacls.exe $vconf /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)(F)' '*S-1-5-18:(OI)(CI)(F)' '*S-1-5-32-545:(OI)(CI)(RX)' | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "icacls on $vconf failed ($LASTEXITCODE)" }
-            # Apollo keeps the upstream file names; Vessel's copies take its own names.
-            $seed = [ordered]@{
-                'sunshine.conf'       = 'vessel.conf'
-                'apps.json'           = 'apps.json'
-                'sunshine_state.json' = 'vessel_state.json'
-                'credentials'         = 'credentials'
-            }
-            foreach ($item in $seed.Keys) {
-                $src = Join-Path $ApolloDir "config\$item"
-                $dst = Join-Path $vconf $seed[$item]
-                if (Test-Path $src) { Copy-Item $src $dst -Recurse -Force; Write-Log "seeded $($seed[$item]) in $vconf from Apollo's $item" }
-            }
-            # Builds before the default moved to 47989 used 48989. Pinning keeps Apollo's ports either
-            # way, so existing clients still find the host.
-            $vconfFile = Join-Path $vconf 'vessel.conf'
-            if (-not (Select-String -Path $vconfFile -Pattern '^\s*port\s*=' -Quiet -ErrorAction SilentlyContinue)) {
-                Add-Content -Path $vconfFile -Value 'port = 47989'
-                Write-Log 'pinned port = 47989 in the Vessel config'
-            }
+        Stop-Vessel
+        try {
+            New-Item -ItemType Directory -Force $VesselDir | Out-Null
+            Copy-Tree $StageDir $VesselDir
+            Write-Log "copied $StageDir to $VesselDir"
+            Register-Camera
+            $since = Get-Date
+            Start-Vessel
+            $healthy = Wait-Healthy $since
+        } catch {
+            Write-Log "deploy failed: $_"
+            $healthy = $false
         }
-        $bin = '"' + (Join-Path $VesselDir 'tools\vessel-svc.exe') + '"'
-        if (-not (Get-Service VesselService -ErrorAction SilentlyContinue)) {
-            New-Service -Name VesselService -DisplayName 'Vessel Service' -BinaryPathName $bin -StartupType Manual | Out-Null
-            Write-Log 'registered VesselService (manual start)'
+        if ($healthy) {
+            Write-Log 'RESULT: KEPT'
+        } elseif ($hadPrevious) {
+            Restore-Previous
+            Write-Log 'RESULT: ROLLED BACK'
         } else {
-            # An existing registration may still point at the pre-rename sunshinesvc.exe.
-            & sc.exe config VesselService binPath= $bin | Out-Null
-            if ($LASTEXITCODE -ne 0) { throw "sc.exe config VesselService failed ($LASTEXITCODE)" }
-            Write-Log "VesselService binary path set to $bin"
-        }
-        # All-users Start Menu entry for the admin panel. The install runs as SYSTEM, so a per-user
-        # Start Menu would land in SYSTEM's profile where nobody sees it.
-        $adminExe = Join-Path $VesselDir 'admin\vessel-admin.exe'
-        if (Test-Path $adminExe) {
-            $programs = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'
-            $lnkPath = Join-Path $programs 'Vessel.lnk'
-            $shell = New-Object -ComObject WScript.Shell
-            $lnk = $shell.CreateShortcut($lnkPath)
-            $lnk.TargetPath = $adminExe
-            $lnk.WorkingDirectory = Split-Path -Parent $adminExe
-            $lnk.IconLocation = "$adminExe,0"
-            $lnk.Description = 'Vessel admin panel'
-            $lnk.Save()
-            [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($shell)
-            Write-Log "Start Menu shortcut written: $lnkPath"
-        } else {
-            Write-Log 'admin\vessel-admin.exe not in the staged tree; no Start Menu shortcut'
-        }
-        Write-Log 'RESULT: INSTALLED'
-    }
-    'swap' {
-        if (-not (Test-Path $vesselExe)) { throw 'Vessel is not installed; run -Mode install first' }
-        Stop-HostService 'ApolloService' $ApolloDir
-        $since = Get-Date
-        Write-Log 'starting VesselService'
-        Start-Service VesselService
-        if (Wait-Healthy $since) {
-            Write-Log 'RESULT: KEPT (Apollo stays installed; run -Mode commit to keep it across reboots)'
-        } else {
-            Restore-Apollo
-            Write-Log 'RESULT: REVERTED'
+            Write-Log 'RESULT: FAILED (fresh install, nothing to roll back to)'
         }
     }
-    'revert' {
-        Restore-Apollo
-        Write-Log 'RESULT: REVERTED'
-    }
-    'commit' {
-        if (-not (Get-HostProcess $VesselDir)) { throw 'Vessel is not the running host; swap first' }
-        Set-Service VesselService -StartupType Automatic
-        Set-Service ApolloService -StartupType Manual
-        Write-Log 'VesselService automatic, ApolloService manual'
-        Write-Log 'RESULT: COMMITTED'
+    'rollback' {
+        Restore-Previous
+        Write-Log 'RESULT: ROLLED BACK'
     }
 }

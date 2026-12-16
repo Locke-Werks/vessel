@@ -47,7 +47,7 @@ A remote desktop you host on your own Windows box and use from your Mac or iPad.
 | `admin/` | Qt 6 admin panel |
 | `clients/apple/` | SwiftUI clients and the shared protocol core |
 | `drivers/` | Virtual display and microphone drivers |
-| `scripts/` | Guarded install and swap scripts for running beside an existing Apollo |
+| `scripts/` | Guarded deploy script that rolls back to the previous build on its own |
 
 ## Lineage
 
@@ -63,7 +63,7 @@ Same GPLv3, end to end.
 
 ## Status
 
-Pre-release. Runs daily on one developer's machine, which is a sample size of one. No installer yet: build it and use `scripts/vessel-guarded-swap.ps1`, which reverts on its own if the new host does not come up.
+Pre-release. Runs daily on one developer's machine, which is a sample size of one. No installer yet: build it and use `scripts/Start-VesselSwap.ps1 -StageDir <build>`, which rolls back to the previous build on its own if the new one does not come up.
 
 ## Acknowledgments
 
