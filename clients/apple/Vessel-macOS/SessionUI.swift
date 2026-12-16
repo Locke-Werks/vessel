@@ -7,6 +7,13 @@ import VesselCore
 
 struct StreamScreen: View {
     @ObservedObject var controller: StreamController
+    @State private var enteredFullScreen = false
+
+    /// The app's one content window. keyWindow alone can be a sheet or nil
+    /// mid-transition.
+    private static var window: NSWindow? {
+        NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
+    }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -34,11 +41,18 @@ struct StreamScreen: View {
         .sheet(isPresented: $controller.showSettings) {
             SessionSettingsSheet(controller: controller)
         }
+        // Full screen is a state to reach, not a toggle: a window already full
+        // screen before connecting must stay that way, and only a window this
+        // view put into full screen is taken back out of it.
         .onAppear {
-            NSApp.keyWindow?.toggleFullScreen(nil)
+            guard let w = Self.window, !w.styleMask.contains(.fullScreen) else { return }
+            enteredFullScreen = true
+            w.toggleFullScreen(nil)
         }
         .onDisappear {
-            if NSApp.keyWindow?.styleMask.contains(.fullScreen) == true { NSApp.keyWindow?.toggleFullScreen(nil) }
+            guard enteredFullScreen else { return }
+            enteredFullScreen = false
+            if let w = Self.window, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
         }
     }
 }
