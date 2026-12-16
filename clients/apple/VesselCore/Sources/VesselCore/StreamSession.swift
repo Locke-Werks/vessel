@@ -84,6 +84,15 @@ public struct StreamConfig: Sendable {
 public final class StreamSession: @unchecked Sendable {
     nonisolated(unsafe) static weak var active: StreamSession?
 
+    /// Serializes LiStartConnection and LiStopConnection. A connection that
+    /// ended on its own (the Mac slept, the network dropped) still owns its
+    /// receive threads and the library's globals until LiStopConnection runs;
+    /// starting another over it left two sets of threads sharing one RTP
+    /// queue, which freed buffers out from under each other.
+    private static let lifecycle = NSLock()
+    /// The session whose connection has been started and not yet stopped.
+    nonisolated(unsafe) private static var connected: StreamSession?
+
     public weak var video: VideoSink?
     public weak var audio: AudioSink?
     public var onEvent: (@Sendable (StreamEvent) -> Void)?
@@ -162,7 +171,13 @@ public final class StreamSession: @unchecked Sendable {
         cl.stageStarting = { stage in StreamSession.active?.emit(.stageStarting(String(cString: LiGetStageName(stage)))) }
         cl.stageFailed = { stage, err in StreamSession.active?.emit(.stageFailed(String(cString: LiGetStageName(stage)), Int(err))) }
         cl.connectionStarted = { StreamSession.active?.emit(.started) }
-        cl.connectionTerminated = { err in StreamSession.active?.emit(.terminated(Int(err))) }
+        cl.connectionTerminated = { err in
+            guard let s = StreamSession.active else { return }
+            // LiStopConnection joins the thread this callback runs on, so the
+            // teardown has to happen elsewhere.
+            DispatchQueue.global(qos: .userInitiated).async { s.stop() }
+            s.emit(.terminated(Int(err)))
+        }
         cl.connectionStatusUpdate = { s in StreamSession.active?.emit(.statusPoor(s == CONN_STATUS_POOR)) }
         cl.setHdrMode = { on in StreamSession.active?.emit(.hdr(on)) }
 
@@ -200,6 +215,14 @@ public final class StreamSession: @unchecked Sendable {
         }
         ar.capabilities = Int32(CAPABILITY_DIRECT_SUBMIT)
 
+        Self.lifecycle.lock()
+        defer { Self.lifecycle.unlock() }
+        if stopRequested { throw HostError.transport("cancelled") }
+        // A previous connection whose termination has not been processed yet.
+        if Self.connected != nil {
+            LiStopConnection()
+            Self.connected = nil
+        }
         vs_rtsp_set_client_vessel_flags(config.vesselFeatureFlags)
         vs_rtsp_reset_host()
         StreamSession.active = self
@@ -208,7 +231,10 @@ public final class StreamSession: @unchecked Sendable {
             StreamSession.active = nil
             throw HostError.transport("LiStartConnection returned \(rc)")
         }
+        Self.connected = self
     }
+
+    private var stopRequested = false
 
     /// The video formats offered to the host. moonlight-common-c picks AV1
     /// over HEVC over H.264 from whatever both sides support, so a
@@ -245,8 +271,17 @@ public final class StreamSession: @unchecked Sendable {
         }
     }
 
+    /// Safe to call more than once and from any thread except a
+    /// moonlight-common-c callback. A start still in progress is interrupted
+    /// rather than waited out in full.
     public func stop() {
+        if StreamSession.active === self { LiInterruptConnection() }
+        Self.lifecycle.lock()
+        defer { Self.lifecycle.unlock() }
+        stopRequested = true
+        guard Self.connected === self else { return }
         LiStopConnection()
+        Self.connected = nil
         if StreamSession.active === self { StreamSession.active = nil }
     }
 
