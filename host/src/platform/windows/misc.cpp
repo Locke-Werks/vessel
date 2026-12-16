@@ -1900,75 +1900,110 @@ static std::string ensureCrLf(const std::string& utf8Str) {
     return result;
 }
 
+namespace {
+  /// Holds the clipboard open for one operation, owned by a message-only
+  /// window. Opening with a null owner makes EmptyClipboard set the owner to
+  /// null, after which SetClipboardData always fails, so a client-to-host
+  /// copy could never land. Another process holding the clipboard is
+  /// routine (clipboard managers, Office), so the open is retried briefly.
+  /// The data outlives the window: destroying the owner only clears ownership.
+  class clipboard_lock_t {
+  public:
+    clipboard_lock_t() {
+      owner = CreateWindowExW(0, L"STATIC", L"VesselClipboard", 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, GetModuleHandleW(nullptr), nullptr);
+      if (!owner) {
+        BOOST_LOG(warning) << "Clipboard owner window could not be created: " << GetLastError();
+        return;
+      }
+      for (int attempt = 0; attempt < 25 && !open; ++attempt) {
+        open = OpenClipboard(owner) != FALSE;
+        if (!open) {
+          Sleep(20);
+        }
+      }
+      if (!open) {
+        BOOST_LOG(warning) << "Failed to open clipboard: " << GetLastError();
+      }
+    }
+
+    ~clipboard_lock_t() {
+      if (open) {
+        CloseClipboard();
+      }
+      if (owner) {
+        DestroyWindow(owner);
+      }
+    }
+
+    clipboard_lock_t(const clipboard_lock_t &) = delete;
+    clipboard_lock_t &operator=(const clipboard_lock_t &) = delete;
+
+    explicit operator bool() const {
+      return open;
+    }
+
+  private:
+    HWND owner = nullptr;
+    bool open = false;
+  };
+}  // namespace
+
 static std::wstring getClipboardData() {
-  if (!OpenClipboard(nullptr)) {
-    BOOST_LOG(warning) << "Failed to open clipboard.";
+  clipboard_lock_t clipboard;
+  if (!clipboard) {
     return L"";
   }
 
   HANDLE hData = GetClipboardData(CF_UNICODETEXT);
   if (hData == nullptr) {
-    BOOST_LOG(warning) << "No text data in clipboard or failed to get data.";
-    CloseClipboard();
+    // Not an error: the clipboard holds an image, files, or nothing.
     return L"";
   }
 
-  wchar_t* pszText = static_cast<wchar_t*>(GlobalLock(hData));
+  auto *pszText = static_cast<wchar_t *>(GlobalLock(hData));
   if (pszText == nullptr) {
     BOOST_LOG(warning) << "Failed to lock clipboard data.";
-    CloseClipboard();
     return L"";
   }
 
   std::wstring ret = pszText;
-
   GlobalUnlock(hData);
-  CloseClipboard();
-
   return ret;
 }
 
-static int setClipboardData(const std::wstring& utf16Str) {
-  if (!OpenClipboard(nullptr)) {
-    BOOST_LOG(warning) << "Failed to open clipboard.";
+static int setClipboardData(const std::wstring &utf16Str) {
+  clipboard_lock_t clipboard;
+  if (!clipboard) {
     return 1;
   }
 
   if (!EmptyClipboard()) {
-    BOOST_LOG(warning) << "Failed to empty clipboard.";
-    CloseClipboard();
+    BOOST_LOG(warning) << "Failed to empty clipboard: " << GetLastError();
     return 1;
   }
 
-  // Allocate global memory for the clipboard text
-  HGLOBAL hGlobal = GlobalAlloc(GMEM_MOVEABLE, utf16Str.size() * 2 + 2);
+  const auto bytes = (utf16Str.size() + 1) * sizeof(wchar_t);
+  HGLOBAL hGlobal = GlobalAlloc(GMEM_MOVEABLE, bytes);
   if (hGlobal == nullptr) {
     BOOST_LOG(warning) << "Failed to allocate global memory.";
-    CloseClipboard();
     return 1;
   }
 
-  // Lock the global memory and copy the text
-  char* pGlobal = static_cast<char*>(GlobalLock(hGlobal));
+  void *pGlobal = GlobalLock(hGlobal);
   if (pGlobal == nullptr) {
     BOOST_LOG(warning) << "Failed to lock global memory.";
     GlobalFree(hGlobal);
-    CloseClipboard();
     return 1;
   }
-
-  memcpy(pGlobal, utf16Str.c_str(), utf16Str.size() * 2 + 2);
+  memcpy(pGlobal, utf16Str.c_str(), bytes);
   GlobalUnlock(hGlobal);
 
-  // Set the clipboard data
+  // On success the system owns hGlobal; only a failed call leaves it ours.
   if (SetClipboardData(CF_UNICODETEXT, hGlobal) == nullptr) {
-    BOOST_LOG(warning) << "Failed to set clipboard data.";
+    BOOST_LOG(warning) << "Failed to set clipboard data: " << GetLastError();
     GlobalFree(hGlobal);
-    CloseClipboard();
     return 1;
   }
-
-  CloseClipboard();
 
   return 0;
 }
