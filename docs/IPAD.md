@@ -47,9 +47,9 @@ AltStore (<https://altstore.io>) and SideStore (<https://sidestore.io>) sign an
 IPA with your own Apple ID and re-sign it before the 7 days run out, so the app
 keeps working without a rebuild.
 
-1. Get an IPA. Releases do not carry one yet; until they do, any Vessel IPA
-   works, including an Ad Hoc one built for someone else's iPad, since the
-   tool replaces the signature.
+1. Download `Vessel-iPad-<version>.ipa` from the releases page
+   (<https://github.com/Locke-Werks/vessel/releases>). It is unsigned on
+   purpose: the tool signs it with your Apple ID.
 2. Install AltStore or SideStore on the iPad, following that tool's own guide.
    AltStore needs AltServer running on a Mac or PC on the same network to
    refresh; SideStore refreshes from the iPad itself.

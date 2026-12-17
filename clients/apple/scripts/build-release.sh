@@ -134,5 +134,5 @@ xcrun stapler staple "$DMG"
 xcrun stapler validate "$DMG"
 spctl -a -vvv -t open --context context:primary-signature "$DMG"
 
-shasum -a 256 "$DMG" | tee "$DMG.sha256"
+(cd "$(dirname "$DMG")" && shasum -a 256 "$(basename "$DMG")") | tee "$DMG.sha256"
 echo "$DMG"
