@@ -6,22 +6,16 @@
 import Foundation
 import PackageDescription
 
-let packageDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent().path
-
-// OpenSSL (libcrypto) and libopus are universal static libraries built from
-// pinned source by clients/apple/scripts/build-deps.sh into deps/. Only .a
-// files are installed there, so both link statically and the app depends on
+// OpenSSL (libcrypto) and libopus are static xcframeworks built from pinned
+// source by clients/apple/scripts/build-deps.sh into deps/, with macOS, iOS
+// device and iOS simulator slices. Both link statically, so the app depends on
 // nothing outside the system. moonlight-common-c needs libcrypto for stream
 // encryption and pairing, and expat for the pairing XML; expat ships in the
 // Apple SDKs.
-let depsDir = "\(packageDir)/deps"
-let externalCFlags = ["-I\(depsDir)/include"]
-let externalLinkFlags = ["-L\(depsDir)/lib", "-lcrypto", "-lopus"]
-
+//
 // The camera sender is Rust (VesselCamera-rs, a thin C ABI over TelePresence's
 // tp-proto). SwiftPM cannot run cargo, so VesselCamera-rs/build-universal.sh
-// has to have produced the static library before this package builds.
-let cameraLibDir = "\(packageDir)/VesselCamera-rs/target/universal"
+// has to have produced its xcframework before this package builds.
 
 let package = Package(
     name: "VesselCore",
@@ -38,6 +32,7 @@ let package = Package(
         // never imports OpenSSL or libopus headers directly.
         .target(
             name: "CMoonlight",
+            dependencies: ["LibCrypto", "LibOpus"],
             path: "third_party",
             // Compiled through shim/vessel_sdp_*.c instead, which wrap one
             // entry point each to carry Vessel's SDP attributes.
@@ -77,24 +72,19 @@ let package = Package(
                 .define("HAS_INET_NTOP", to: "1"),
                 .define("HAS_MSGHDR_FLAGS", to: "1"),
                 .define("NDEBUG", to: "1"),
-                .unsafeFlags(externalCFlags + ["-Wno-everything"]),
+                .unsafeFlags(["-Wno-everything"]),
             ],
             linkerSettings: [
                 .linkedLibrary("expat"),
-                .unsafeFlags(externalLinkFlags),
             ]
         ),
-        .systemLibrary(
-            name: "CVesselCamera",
-            path: "VesselCamera-rs/include"
-        ),
+        .binaryTarget(name: "LibCrypto", path: "deps/libcrypto.xcframework"),
+        .binaryTarget(name: "LibOpus", path: "deps/libopus.xcframework"),
+        .binaryTarget(name: "VesselCameraFFI", path: "VesselCamera-rs/target/VesselCamera.xcframework"),
         .target(
             name: "VesselCore",
-            dependencies: ["CMoonlight", "CVesselCamera"],
-            path: "Sources/VesselCore",
-            linkerSettings: [
-                .unsafeFlags(["-L\(cameraLibDir)"]),
-            ]
+            dependencies: ["CMoonlight", "VesselCameraFFI"],
+            path: "Sources/VesselCore"
         ),
         .testTarget(
             name: "VesselCoreTests",
