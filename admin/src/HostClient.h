@@ -2,6 +2,7 @@
 
 #include "HostTransport.h"
 
+#include <QStringList>
 #include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
@@ -19,6 +20,7 @@ class HostClient : public QObject {
   Q_PROPERTY(QVariantList clients READ clients NOTIFY clientsChanged)
   Q_PROPERTY(QVariantList apps READ apps NOTIFY appsChanged)
   Q_PROPERTY(QString currentApp READ currentApp NOTIFY appsChanged)
+  Q_PROPERTY(QStringList knownKeys READ knownKeys NOTIFY configChanged)
   Q_PROPERTY(QString logs READ logs NOTIFY logsChanged)
   Q_PROPERTY(bool followLogs READ followLogs WRITE setFollowLogs NOTIFY followLogsChanged)
 
@@ -29,6 +31,7 @@ public:
   QString message() const { return m_message; }
   QString endpoint() const { return m_transport->describe(); }
   QVariantMap config() const { return m_config; }
+  QStringList knownKeys() const { return m_knownKeys; }
   QVariantList clients() const { return m_clients; }
   QVariantList apps() const { return m_apps; }
   QString currentApp() const { return m_currentApp; }
@@ -67,6 +70,8 @@ private:
   QString m_state = QStringLiteral("unreachable");
   QString m_message = QStringLiteral("Connecting");
   QVariantMap m_config;
+  // Every key the host's parser reads, set or not.
+  QStringList m_knownKeys;
   QVariantList m_clients;
   QVariantList m_apps;
   QString m_currentApp;

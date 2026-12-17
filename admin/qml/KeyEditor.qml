@@ -1,8 +1,9 @@
 import QtQuick
 
 // Generic editor over the host's flat config map. A page narrows it with
-// prefixes; `pinned` keys are always listed even when the host omits them,
-// because the host only returns keys that are set in the config file.
+// prefixes. The host returns values only for keys set in the config file, so
+// the listing also takes every key the host reports it knows, and `pinned`
+// keys, which keeps unset settings editable on a fresh install.
 Page {
     id: root
     property var prefixes: []
@@ -19,6 +20,7 @@ Page {
     readonly property var keys: {
         const out = []
         for (let k in host.config) if (match(k)) out.push(k)
+        for (let k of host.knownKeys) if (match(k) && out.indexOf(k) < 0) out.push(k)
         for (let p of pinned) if (out.indexOf(p) < 0) out.push(p)
         return out.sort()
     }

@@ -1160,6 +1160,38 @@ namespace config {
     return ret;
   }
 
+  const std::vector<std::string_view> &known_keys() {
+    // Sorted. tests/unit/test_config_keys.cpp fails when apply_config reads a
+    // key missing from here.
+    static const std::vector<std::string_view> keys {
+      "adapter_name"sv, "address_family"sv, "allow_client_encoder_overrides"sv, "always_send_scancodes"sv,
+      "amd_coder"sv, "amd_enforce_hrd"sv, "amd_preanalysis"sv, "amd_quality"sv, "amd_rc"sv, "amd_usage"sv,
+      "amd_vbaq"sv, "audio_sink"sv, "auto_capture_sink"sv, "av1_mode"sv, "camera_forwarding"sv,
+      "camera_mic_device"sv, "capture"sv, "cert"sv, "credentials_file"sv, "dd_config_revert_delay"sv,
+      "dd_config_revert_on_disconnect"sv, "dd_configuration_option"sv, "dd_hdr_option"sv,
+      "dd_manual_refresh_rate"sv, "dd_manual_resolution"sv, "dd_mode_remapping"sv, "dd_refresh_rate_option"sv,
+      "dd_resolution_option"sv, "dd_wa_hdr_toggle_delay"sv, "demand_bridge_enabled"sv,
+      "demand_bridge_filter"sv, "demand_bridge_filter_mode"sv, "demand_bridge_heartbeat_ms"sv,
+      "double_refreshrate"sv, "enable_discovery"sv, "enable_input_only_mode"sv, "enable_pairing"sv,
+      "encoder"sv, "envvar_compatibility_mode"sv, "external_ip"sv, "fallback_mode"sv, "fec_percentage"sv,
+      "file_apps"sv, "file_state"sv, "flags"sv, "global_prep_cmd"sv, "global_state_cmd"sv, "headless_mode"sv,
+      "hevc_mode"sv, "hide_tray_controls"sv, "high_resolution_scrolling"sv, "ignore_encoder_probe_failure"sv,
+      "isolated_virtual_display_option"sv, "keep_sink_default"sv, "key_repeat_delay"sv,
+      "key_repeat_frequency"sv, "key_rightalt_to_key_win"sv, "keybindings"sv, "keyboard"sv,
+      "lan_encryption_mode"sv, "legacy_ordering"sv, "limit_framerate"sv, "locale"sv, "log_path"sv,
+      "max_bitrate"sv, "min_log_level"sv, "min_threads"sv, "minimum_fps_target"sv, "mouse"sv,
+      "native_pen_touch"sv, "notify_pre_releases"sv, "nvenc_h264_cavlc"sv, "nvenc_intra_refresh"sv,
+      "nvenc_latency_over_power"sv, "nvenc_opengl_vulkan_on_dxgi"sv, "nvenc_preset"sv,
+      "nvenc_realtime_hags"sv, "nvenc_spatial_aq"sv, "nvenc_twopass"sv, "nvenc_vbv_increase"sv,
+      "nvenc_vram_protect"sv, "nvenc_wait_hard_ms"sv, "nvenc_wait_soft_ms"sv, "origin_web_ui_allowed"sv,
+      "output_name"sv, "pair_auto_approve_subnets"sv, "ping_timeout"sv, "pkey"sv, "port"sv, "qp"sv,
+      "qsv_coder"sv, "qsv_preset"sv, "qsv_slow_hevc"sv, "server_cmd"sv, "stream_audio"sv, "sunshine_name"sv,
+      "sw_preset"sv, "sw_tune"sv, "system_tray"sv, "upnp"sv, "vaapi_strict_rc_buffer"sv, "virtual_sink"sv,
+      "vt_coder"sv, "vt_realtime"sv, "vt_software"sv, "wan_encryption_mode"sv,
+    };
+    return keys;
+  }
+
   void apply_config(std::unordered_map<std::string, std::string> &&vars) {
 #ifndef __ANDROID__
     // TODO: Android can possibly support this
