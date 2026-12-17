@@ -38,6 +38,11 @@ final class StreamNSView: NSView {
     weak var controller: StreamController?
     private var locked = false
     private var heldModifiers: Set<UInt16> = []
+    /// Non-modifier keys sent down to the host and not yet up, by Mac key code.
+    /// AppKit delivers no keyUp for a key released while Command is held, so
+    /// these are let go when Command comes up; otherwise Cmd+Shift+S leaves S
+    /// held on the host.
+    private var heldKeys: [UInt16: UInt16] = [:]
 
     override var acceptsFirstResponder: Bool { true }
 
@@ -66,6 +71,7 @@ final class StreamNSView: NSView {
             }
         }
         heldModifiers.removeAll()
+        releaseHeldKeys()
         if locked {
             for b in [StreamInput.buttonLeft, StreamInput.buttonRight, StreamInput.buttonMiddle] {
                 StreamInput.mouseButton(b, down: false)
@@ -150,6 +156,7 @@ final class StreamNSView: NSView {
             return
         }
         guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode) else { return }
+        heldKeys[e.keyCode] = vk
         StreamInput.key(vk: vk, down: true, modifiers: modifiers(f))
     }
 
@@ -163,6 +170,7 @@ final class StreamNSView: NSView {
         // The matching key-down never reached the host, so neither does this.
         if shortcut(e) != nil { return }
         guard let vk = KeyMap.windowsVK(macKeyCode: e.keyCode) else { return }
+        heldKeys[e.keyCode] = nil
         StreamInput.key(vk: vk, down: false, modifiers: modifiers(e.modifierFlags))
     }
 
@@ -174,8 +182,16 @@ final class StreamNSView: NSView {
         return true
     }
 
+    private func releaseHeldKeys() {
+        for vk in heldKeys.values { StreamInput.key(vk: vk, down: false, modifiers: 0) }
+        heldKeys.removeAll()
+    }
+
     override func flagsChanged(with e: NSEvent) {
         let f = e.modifierFlags
+        // The order matters: these keys go up while the host still sees
+        // Command (the Windows key) down, as they did physically.
+        if !f.contains(.command), !heldKeys.isEmpty { releaseHeldKeys() }
         if SessionShortcut.releasesPointer(control: f.contains(.control), option: f.contains(.option),
                                            shift: f.contains(.shift), command: f.contains(.command)) {
             releasePointer()
