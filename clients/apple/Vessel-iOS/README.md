@@ -1,26 +1,27 @@
-# Vessel — iOS app shell
+# Vessel for iPad
 
-Brand frame + VesselKit consumer. The actual streaming engine lands as the Moonlight-iOS fork at `clients/ios/moonlight-ios/` (submodule, queued for Phase 3.1). This directory holds:
+The iPad client. It shares `VesselCore` (pairing, streaming, decode, audio, camera forwarding) and the SwiftUI screens in `../Shared/` with the Mac app; this directory holds what differs on iPadOS:
 
-- `VesselApp.swift`: SwiftUI app entry point + Vessel design tokens
-- `Info.plist` — bundle metadata, mic / Bluetooth / local-network usage strings, Bonjour discovery for `_nvstream._tcp`, audio + voip background modes for Vocal Cord
-- `Assets.xcassets/`: app icon + brand assets (placeholders pending Vessel asset pass)
-- `UI/`: Vessel view components (sidebar, eyebrow + H2 pattern, etc.)
+- `VesselApp.swift`: UIKit scene entry, the root controller that requests pointer lock while streaming, the audio session policy, and disconnect-on-background with reconnect on return.
+- `StreamView.swift`: the stream surface. Hardware keys go to the host by position (HID usage to Windows VK), the software keyboard sends typed text, a trackpad or mouse is read raw through GameController while the pointer is locked, and touch works as a trackpad.
+- `ClipboardSync.swift`: text clipboard shared with the host, exchanged as the app enters and leaves the foreground.
+
+iPad only (`TARGETED_DEVICE_FAMILY` 2).
 
 ## Building
 
-Requires Xcode 15+ on a Mac (over SSH from the dev box). Create a new Xcode project with:
+On a Mac, from `clients/apple`:
 
-- Product Name: `Vessel`
-- Organization Identifier: `com.lockewerks`
-- Interface: SwiftUI
-- Language: Swift
-- Storage: None
+```
+scripts/build-deps.sh
+VesselCore/VesselCamera-rs/build-universal.sh
+xcodegen generate
+xcodebuild -scheme Vessel-iOS -destination generic/platform=iOS CODE_SIGNING_ALLOWED=NO build
+```
 
-Then:
-1. Replace `Vessel/Info.plist` with the one here.
-2. Replace the default `VesselApp.swift` with the one here.
-3. File → Add Package Dependencies → "Add Local" → select `../VesselKit/`.
-4. Add `import VesselKit` where needed.
+An Ad Hoc IPA for registered test devices:
 
-Once the Moonlight-iOS fork lands as a submodule, its source files merge into this Xcode target and VesselKit becomes the integration point for inbound MIC_DEMAND_*, outbound MIC_AVAIL_*, Pencil events, and ICC profile transmission.
+```
+PROFILE=<path to Ad Hoc .mobileprovision> KEYCHAIN=<keychain> scripts/build-adhoc.sh
+xcrun devicectl device install app --device <UDID> build/adhoc/Vessel-<version>-<build>.ipa
+```

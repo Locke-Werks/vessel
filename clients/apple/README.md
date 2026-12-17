@@ -8,7 +8,7 @@
 - `VesselKit/`: Vocal Cord, Quill, Spectrum.
 - `project.yml`: `xcodegen generate` produces `Vessel.xcodeproj` with both app targets.
 
-Build on a Mac: `brew install openssl@3 opus xcodegen`, a Rust toolchain from rustup, `git submodule update --init --recursive`, `sh VesselCore/VesselCamera-rs/build-universal.sh`, then `xcodegen generate && xcodebuild -scheme Vessel-macOS build`. The cargo step builds `libvessel_camera.a`, the TelePresence sender behind camera forwarding (`docs/PROTOCOL.md` section 3); SwiftPM cannot run cargo, so it has to come first and again after any change under `VesselCamera-rs/`. OpenSSL and libopus are linked from `/opt/homebrew` and are not embedded in the app bundle, so the build runs only on a Mac with those formulae installed. A prebuilt xcframework replaces them before iOS work or distribution.
+Build on a Mac: `brew install openssl@3 opus xcodegen`, a Rust toolchain from rustup, `git submodule update --init --recursive`, `sh VesselCore/VesselCamera-rs/build-universal.sh`, then `xcodegen generate && xcodebuild -scheme Vessel-macOS build`. The cargo step builds `libvessel_camera.a`, the TelePresence sender behind camera forwarding (`docs/PROTOCOL.md` section 3); SwiftPM cannot run cargo, so it has to come first and again after any change under `VesselCamera-rs/`. OpenSSL and libopus are built from pinned source as static xcframeworks by `scripts/build-deps.sh`; run it before the first build. The iPad app is described in `Vessel-iOS/README.md`.
 
 Submodule clones: `git clone --recurse-submodules`, or `git submodule update --init --recursive` after a plain clone.
 

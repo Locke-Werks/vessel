@@ -17,16 +17,24 @@
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>0.1.0</string>
+    <string>$(MARKETING_VERSION)</string>
     <key>CFBundleVersion</key>
-    <string>1</string>
+    <string>$(CURRENT_PROJECT_VERSION)</string>
     <key>LSRequiresIPhoneOS</key>
     <true/>
-    <key>UILaunchStoryboardName</key>
-    <string>LaunchScreen</string>
+    <key>UILaunchScreen</key>
+    <dict>
+        <key>UIColorName</key>
+        <string>LaunchBackground</string>
+    </dict>
+    <key>UIApplicationSceneManifest</key>
+    <dict>
+        <key>UIApplicationSupportsMultipleScenes</key>
+        <false/>
+    </dict>
     <key>UIRequiredDeviceCapabilities</key>
     <array>
-        <string>armv7</string>
+        <string>arm64</string>
     </array>
     <key>UISupportedInterfaceOrientations</key>
     <array>
@@ -42,7 +50,9 @@
         <string>UIInterfaceOrientationPortraitUpsideDown</string>
     </array>
     <key>NSMicrophoneUsageDescription</key>
-    <string>Vessel routes mic audio to the host machine when the host requests it (calls, dictation, voice notes).</string>
+    <string>Vessel forwards this microphone to the host, where it appears as an input for calls and dictation.</string>
+    <key>NSCameraUsageDescription</key>
+    <string>Vessel forwards this camera to the host, where it appears as a webcam for calls.</string>
     <key>NSBluetoothAlwaysUsageDescription</key>
     <string>Vessel triggers iOS to switch Bluetooth headsets to phone-call mode when the host needs the mic.</string>
     <key>NSLocalNetworkUsageDescription</key>

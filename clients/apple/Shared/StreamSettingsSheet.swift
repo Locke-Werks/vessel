@@ -331,7 +331,12 @@ struct StreamSettingsSheet: View {
             Toggle(isOn: $ask) {
                 Text("Show before connecting").font(.system(size: 11)).foregroundStyle(SP.gray200)
             }
+            #if os(macOS)
             .toggleStyle(.checkbox)
+            #else
+            .fixedSize()
+            .tint(SP.red)
+            #endif
             Spacer()
             Button("RESET TO DEFAULTS") { s = StreamSettings() }
                 .buttonStyle(SPButtonStyle(primary: false))

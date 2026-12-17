@@ -9,11 +9,13 @@ struct StreamScreen: View {
     @ObservedObject var controller: StreamController
     @State private var enteredFullScreen = false
 
+    #if os(macOS)
     /// The app's one content window. keyWindow alone can be a sheet or nil
     /// mid-transition.
     private static var window: NSWindow? {
         NSApp.mainWindow ?? NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible && $0.canBecomeMain }
     }
+    #endif
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -41,6 +43,11 @@ struct StreamScreen: View {
         .sheet(isPresented: $controller.showSettings) {
             SessionSettingsSheet(controller: controller)
         }
+        #if os(iOS)
+        .overlay(alignment: .topTrailing) { SessionMenuButton(controller: controller) }
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+        #else
         // Full screen is a state to reach, not a toggle: a window already full
         // screen before connecting must stay that way, and only a window this
         // view put into full screen is taken back out of it.
@@ -54,8 +61,36 @@ struct StreamScreen: View {
             enteredFullScreen = false
             if let w = Self.window, w.styleMask.contains(.fullScreen) { w.toggleFullScreen(nil) }
         }
+        #endif
     }
 }
+
+#if os(iOS)
+/// Touch has no chord to reach the session actions, so a small corner control
+/// carries them. Kept faint so it does not sit over host content visibly.
+struct SessionMenuButton: View {
+    @ObservedObject var controller: StreamController
+
+    var body: some View {
+        Menu {
+            Button("Settings") { controller.showSettings = true }
+            Button("Show keyboard") { controller.showKeyboard?() }
+            Button(controller.micOn ? "Microphone off" : "Microphone on") { controller.perform(.toggleMicrophone) }
+            Button(controller.cameraOn ? "Camera off" : "Camera on") { controller.perform(.toggleCamera) }
+            Button("Disconnect") { controller.disconnect() }
+            Button("Quit session", role: .destructive) { controller.quitSession() }
+        } label: {
+            Image(systemName: "ellipsis")
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(SP.gray400)
+                .frame(width: 36, height: 28)
+                .background(SP.surface.opacity(0.55))
+                .clipShape(RoundedRectangle(cornerRadius: SP.radius))
+        }
+        .padding(10)
+    }
+}
+#endif
 
 /// Brief confirmation for a shortcut toggle. Never takes clicks, so it cannot
 /// sit between the pointer and the stream.
@@ -191,6 +226,7 @@ private struct ShortcutRow: View {
     }
 }
 
+#if os(macOS)
 /// The same actions as the in-stream chords, reachable from the menu bar once
 /// the pointer is released. While the stream view has focus it handles the
 /// chord first, so a menu item never fires twice.
@@ -207,3 +243,4 @@ struct SessionCommands: Commands {
         }
     }
 }
+#endif

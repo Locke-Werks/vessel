@@ -2,7 +2,11 @@
 // Copyright (C) 2026 Locke Werks
 // GPLv3, see LICENSE
 
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import AVFoundation
 import CoreMedia
 import VesselCore
@@ -17,7 +21,7 @@ final class SampleBufferVideoSink: VideoSink, @unchecked Sendable {
 
     init() {
         layer.videoGravity = .resizeAspect
-        layer.backgroundColor = NSColor.black.cgColor
+        layer.backgroundColor = CGColor(gray: 0, alpha: 1)
     }
 
     func setup(format: VideoCodec, width: Int, height: Int, fps: Int) -> Bool {
@@ -53,6 +57,7 @@ final class SampleBufferVideoSink: VideoSink, @unchecked Sendable {
     }
 }
 
+#if os(macOS)
 /// What "Auto" means on this Mac: the stream the client asked for before
 /// per-host settings existed.
 enum DisplayProfile {
@@ -73,13 +78,36 @@ enum DisplayProfile {
         return cfg
     }
 }
+#else
+/// What "Auto" means on this iPad: the full panel in its current orientation,
+/// at native pixels. Stage Manager windows still get the full panel; the
+/// picture letterboxes inside a smaller window rather than renegotiating.
+enum DisplayProfile {
+    @MainActor
+    static func automaticConfig() -> StreamConfig {
+        var cfg = StreamConfig()
+        let screen = UIScreen.main
+        let px = screen.nativeBounds.size
+        // nativeBounds is portrait-fixed; the stream follows the interface.
+        let landscape = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?
+            .effectiveGeometry.interfaceOrientation.isLandscape ?? true
+        let w = landscape ? max(px.width, px.height) : min(px.width, px.height)
+        let h = landscape ? min(px.width, px.height) : max(px.width, px.height)
+        cfg.width = Int(w) & ~1
+        cfg.height = Int(h) & ~1
+        cfg.fps = min(120, max(60, screen.maximumFramesPerSecond))
+        cfg.allowHDR = screen.potentialEDRHeadroom > 1.0
+        return cfg
+    }
+}
+#endif
 
 @MainActor
 final class StreamController: ObservableObject {
     let video = SampleBufferVideoSink()
     let audio = OpusAudioPlayer()
     private let session: StreamSession
-    private let app: HostApp
+    let app: HostApp
     private let info: ServerInfo
     @Published var stage = "Connecting"
     @Published var poorConnection = false
@@ -191,8 +219,13 @@ final class StreamController: ObservableObject {
     }
 
     func toggleFullScreen() {
+        #if os(macOS)
         (NSApp.mainWindow ?? NSApp.keyWindow)?.toggleFullScreen(nil)
+        #endif
     }
+
+    /// Set by the iOS stream view; brings up the software keyboard.
+    var showKeyboard: (() -> Void)?
 
     func flash(_ message: String) {
         toast = message
@@ -216,10 +249,17 @@ final class StreamController: ObservableObject {
         let micID = mic.deviceID, camID = cameraDevice.deviceID
         let cam = camera, client = client, wantCam = cameraOn, wantMic = micOn
         // Host.current() can block on a DNS lookup; the name is display only.
+        #if os(macOS)
         let name = "Vessel for Mac"
+        #else
+        let name = "Vessel for iPad"
+        #endif
         Task {
             // The system prompts appear here, the first time only.
             let granted = await CameraForwarder.requestAccess(camera: wantCam, microphone: wantMic)
+            #if os(iOS)
+            AudioSessionPolicy.configure(microphone: granted.microphone)
+            #endif
             cam.start(host: client.host.address, offer: offer, identity: client.identity, hostCertificateDER: der,
                       name: name, camera: granted.camera, microphone: granted.microphone, cameraID: camID,
                       microphoneID: micID)
@@ -270,6 +310,9 @@ final class StreamController: ObservableObject {
         let cam = camera, wantCam = cameraOn, wantMic = micOn
         Task {
             let granted = await CameraForwarder.requestAccess(camera: wantCam, microphone: wantMic)
+            #if os(iOS)
+            AudioSessionPolicy.configure(microphone: granted.microphone)
+            #endif
             cam.setDevices(camera: granted.camera, microphone: granted.microphone)
         }
     }

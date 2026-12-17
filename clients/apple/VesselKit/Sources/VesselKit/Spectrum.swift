@@ -29,16 +29,17 @@ public enum SpectrumOpcode {
     public static let displayProfile: UInt16 = 0x6040
 }
 
-public final class Spectrum {
+public final class Spectrum: NSObject {
 
     private weak var channel: VesselControlChannel?
 
     public init(channel: VesselControlChannel) {
         self.channel = channel
+        super.init()
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(displayDidChange(_:)),
-            name: UIScreen.didChangeNotification,
+            name: UIScreen.modeDidChangeNotification,
             object: nil
         )
     }
@@ -104,7 +105,7 @@ private extension Data {
 
 #else
 import Foundation
-public final class Spectrum {
+public final class Spectrum: NSObject {
     public init(channel _: VesselControlChannel) {}
     public func sendCurrentProfile() {}
 }

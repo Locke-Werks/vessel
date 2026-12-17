@@ -334,6 +334,18 @@ public enum StreamInput {
                                 CChar(bitPattern: modifiers))
     }
 
+    /// Typed text, for input methods that produce characters rather than key
+    /// positions (the iPad software keyboard, dictation).
+    public static func text(_ s: String) {
+        var bytes = Array(s.utf8)
+        guard !bytes.isEmpty else { return }
+        bytes.withUnsafeMutableBufferPointer { b in
+            b.baseAddress!.withMemoryRebound(to: CChar.self, capacity: b.count) {
+                _ = LiSendUtf8TextEvent($0, UInt32(b.count))
+            }
+        }
+    }
+
     public static let buttonLeft = Int32(BUTTON_LEFT)
     public static let buttonMiddle = Int32(BUTTON_MIDDLE)
     public static let buttonRight = Int32(BUTTON_RIGHT)

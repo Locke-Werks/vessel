@@ -4,6 +4,9 @@
 
 import Foundation
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 import VesselCore
 
 struct SettingsRequest: Identifiable {
@@ -88,7 +91,11 @@ final class AppModel: ObservableObject {
 
     func pair(_ h: HostState) {
         guard let info = h.info else { return }
+        #if os(macOS)
         let name = Host.current().localizedName ?? "Vessel-Mac"
+        #else
+        let name = UIDevice.current.name
+        #endif
         Task {
             // A host that trusts this subnet answers the autopair request directly;
             // anything else refuses it and the PIN flow below takes over.
