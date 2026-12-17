@@ -55,6 +55,8 @@ void HostClient::refresh() {
   m_transport->request("GET", "/api/config", {}, [this](const HostReply &r) {
     if (!accept(r)) return;
     m_config = fromJson(r.body);
+    // Older hosts omit the list; the editor then shows set keys only.
+    m_knownKeys = m_config.take(QStringLiteral("known_keys")).toStringList();
     emit configChanged();
 
     m_transport->request("GET", "/api/clients/list", {}, [this](const HostReply &r) {

@@ -779,6 +779,13 @@ namespace confighttp {
     for (auto &[name, value] : vars) {
       output_tree[name] = value;
     }
+    // Only set keys appear above; editors list the rest from here so an empty
+    // config file is still fully editable.
+    auto known = nlohmann::json::array();
+    for (auto key : config::known_keys()) {
+      known.push_back(std::string {key});
+    }
+    output_tree["known_keys"] = std::move(known);
     send_response(response, output_tree);
   }
 

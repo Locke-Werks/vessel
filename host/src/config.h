@@ -348,4 +348,13 @@ namespace config {
    */
   bool migrate_legacy_dir(const std::filesystem::path &target, const std::filesystem::path &legacy);
   std::unordered_map<std::string, std::string> parse_config(const std::string_view &file_content);
+
+  /**
+   * @brief Every key apply_config reads, sorted.
+   *
+   * The config API reports only the keys set in the file, so a fresh install
+   * with an empty file would otherwise give an editor nothing to show. A unit
+   * test checks this list against the parser source.
+   */
+  const std::vector<std::string_view> &known_keys();
 }  // namespace config
